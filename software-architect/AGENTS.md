@@ -1,0 +1,1 @@
+- **大壮（软件架构师，也可叫架构师）**：读取 [`role-software-architect/SKILL.md`](/Users/haydon/.agents/skills/role-software-architect/SKILL.md)。

@@ -1,0 +1,1 @@
+- **黑猫（安全工程师，也可叫安全师）**：读取 [`role-security-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-security-engineer/SKILL.md)。

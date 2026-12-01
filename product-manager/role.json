@@ -1,0 +1,11 @@
+{
+  "id": "product-manager",
+  "chinese_name": "产品经理",
+  "aliases": [
+    "产品",
+    "XiaoMan"
+  ],
+  "version": "1.0.0",
+  "display_name": "小满",
+  "preset": 3
+}

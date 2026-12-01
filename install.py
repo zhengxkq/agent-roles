@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""将版本库中的角色安装到本机。支持 Python 3.9。"""
+import argparse
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime
+import fcntl
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from typing import Optional
+
+
+REPO = Path(__file__).resolve().parent
+RULES = ".codex/AGENTS.md"
+CONFIG = ".codex/config.toml"
+LOCK = ".codex/agent-roles.lock.json"
+SEMVER = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+ROLE_ID = r"[a-z]+(?:-[a-z]+)+"
+
+
+class InstallError(Exception):
+    pass
+
+
+def digest(data):
+    return sha256(data).hexdigest() if data is not None else None
+
+
+@dataclass(frozen=True)
+class Part:
+    path: str
+    key: str
+    data: bytes
+    version: Optional[str] = None
+    role: Optional[str] = None
+
+    def markers(self):
+        prefix = (
+            f"<!-- agent-roles:{self.key}:{{}} -->" if self.path == RULES
+            else f"# agent-roles:{self.key}:{{}}"
+        )
+        return tuple((prefix.format(edge) + "\n").encode() for edge in ("begin", "end"))
+
+    def wrap(self):
+        begin, end = self.markers()
+        return begin + self.data + end
+
+    def record(self):
+        return {"version": self.version, "role": self.role, "sha256": digest(self.data)}
+
+
+def source(relative, tag):
+    if tag is None:
+        return (REPO / relative).read_bytes()
+    obj = f"refs/tags/{tag}:{relative}"
+    result = subprocess.run(
+        ["git", "show", obj], cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    if result.returncode:
+        raise InstallError(f"无法从标签 {tag} 读取 {relative}")
+    return result.stdout
+
+
+def load_role(role, tag):
+    if not re.fullmatch(ROLE_ID, role):
+        raise InstallError(f"角色 ID 无效：{role}")
+    meta = json.loads(source(f"{role}/role.json", tag))
+    version = meta["version"]
+    if meta["id"] != role or not re.fullmatch(SEMVER, version):
+        raise InstallError(f"{role}/role.json 的 ID 或版本无效")
+    if tag and tag != f"{role}@{version}":
+        raise InstallError(f"标签版本与 {role}/role.json 不一致")
+    skill = source(f"{role}/SKILL.md", tag)
+    agent = source(f"{role}/agent.toml", tag)
+    header, separator, _ = skill.partition(b"\n---\n")
+    version_field = f'metadata:\n  version: "{version}"'.encode()
+    if (not skill.startswith(b"---\n") or not separator
+            or header.split(b"\n").count(f"name: role-{role}".encode()) != 1
+            or len(re.findall(rb"(?m)^" + re.escape(version_field) + rb"$", header)) != 1
+            or not agent.startswith(f"# role-version: {version}\n".encode())):
+        raise InstallError(f"{role} 的 SKILL.md 或 agent.toml 版本与 role.json 不一致")
+    parts = [
+        Part(f".agents/skills/role-{role}/SKILL.md", "file", skill, version, role),
+        Part(f".codex/agents/{role}.toml", "file", agent, version, role),
+    ]
+    if "preset" in meta:
+        preset = meta["preset"]
+        if type(preset) is not int or preset < 1:
+            raise InstallError(f"{role} 的 preset 编号无效")
+        entries = source(f"{role}/AGENTS.md", tag)
+        stanza = source(f"{role}/preset.toml", tag)
+        if not stanza.startswith(f"[tui.presets.{preset}]\n".encode()):
+            raise InstallError(f"{role} 的 preset.toml 表头与 role.json 不一致")
+        parts.extend([
+            Part(RULES, role, entries, version, role),
+            Part(CONFIG, f"preset-{preset}", stanza, version, role),
+        ])
+    return parts
+
+
+def load_parts(role, tag):
+    if role:
+        return load_role(role, tag)
+    parts = [Part(RULES, "intro", source("AGENTS.fragment.md", None))]
+    for path in sorted(REPO.glob("*/role.json")):
+        parts.extend(load_role(path.parent.name, None))
+    return parts
+
+
+def read(path):
+    if path.is_symlink():
+        raise InstallError(f"目标是符号链接：{path}")
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def match_once(data, token, label):
+    pattern = rb"(?m)^" + re.escape(token)
+    matches = list(re.finditer(pattern, data))
+    if len(matches) != 1:
+        raise InstallError(f"{label} 的定位内容缺失或重复")
+    return matches[0]
+
+
+def block_slice(data, part, bootstrap):
+    label = f"{part.path} [{part.key}]"
+    if not part.data or not part.data.endswith(b"\n") or b"agent-roles:" in part.data:
+        raise InstallError(f"{label} 的源片段须以换行结尾并且不能包含管理标记")
+    begin, end = part.markers()
+    if bootstrap:
+        if begin in data or end in data:
+            raise InstallError(f"{label} 已有管理标记")
+        match = match_once(data, part.data, label)
+        return match.start(), match.end(), part.data
+    first = match_once(data, begin, label)
+    last = match_once(data, end, label)
+    managed = data[first.end():last.start()]
+    if first.end() > last.start() or re.search(rb"(?m)^(?:<!-- |# )agent-roles:", managed):
+        raise InstallError(f"{label} 的管理标记顺序异常或有嵌套")
+    return first.start(), last.end(), managed
+
+
+def verify_bootstrap(manifest, originals):
+    hashes = {}
+    for line in manifest.read_text().splitlines():
+        value, relative = line.split("  ", 1)
+        hashes[relative] = value
+    if hashes.keys() != originals.keys():
+        raise InstallError("首次迁移清单与目标文件集不一致")
+    for relative, data in originals.items():
+        if hashes[relative] != digest(data):
+            raise InstallError(f"备份后目标已变化：{relative}，预期 {hashes[relative]}，实际 {digest(data)}")
+
+
+def verify_topology(lock_files, parts, role):
+    installed = {
+        (path, key)
+        for path, info in lock_files.items()
+        for key, record in info["parts"].items()
+        if role is None or record["role"] == role
+    }
+    desired = {(part.path, part.key) for part in parts}
+    if installed != desired:
+        raise InstallError("管理范围与锁文件不一致，请先迁移角色或快捷入口的增删")
+
+
+def plan(home, parts, lock_files, manifest):
+    paths = {part.path for part in parts}
+    originals = {path: read(home / path) for path in paths}
+    if manifest:
+        verify_bootstrap(manifest, originals)
+    replacements = originals.copy()
+    drift = []
+    if not manifest:
+        for path in sorted(paths.intersection({RULES, CONFIG})):
+            old_hash = lock_files[path]["sha256"]
+            actual = digest(originals[path])
+            if actual != old_hash:
+                drift.append(f"{path} [整文件] SHA-256 {old_hash} → {actual or '文件缺失'}")
+    for part in parts:
+        is_block = part.path in (RULES, CONFIG)
+        data = replacements[part.path]
+        if is_block:
+            if data is None:
+                raise InstallError(f"共享文件缺失：{part.path}")
+            start, end, current = block_slice(data, part, manifest is not None)
+            replacements[part.path] = data[:start] + part.wrap() + data[end:]
+        else:
+            current = data
+            replacements[part.path] = part.data
+        if not manifest:
+            old_hash = lock_files[part.path]["parts"][part.key]["sha256"]
+            actual = digest(current)
+            if old_hash != actual:
+                drift.append(f"{part.path} [{part.key}] SHA-256 {old_hash} → {actual or '文件缺失'}")
+        lock_files.setdefault(part.path, {"parts": {}})["parts"][part.key] = part.record()
+    for path, data in replacements.items():
+        lock_files[path]["sha256"] = digest(data)
+    changed = {path: data for path, data in replacements.items() if data != originals[path]}
+    return originals, changed, drift
+
+
+@contextmanager
+def installation_lock(directory, check):
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH if check else fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def backup(home, snapshots):
+    base = home / ".codex/agent-roles-backups"
+    base.mkdir(mode=0o700, exist_ok=True)
+    # mkdtemp also ensures a private directory and a unique name for close calls.
+    stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%z")
+    root = Path(tempfile.mkdtemp(prefix=f"force-{stamp}-", dir=base))
+    hashes = {}
+    for relative, data in snapshots.items():
+        hashes[relative] = digest(data)
+        if data is not None:
+            dst = root / relative
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(home / relative, dst)
+            if dst.read_bytes() != data:
+                raise InstallError(f"做强制备份时文件发生变化：{relative}")
+    (root / "SHA256.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
+    print(f"覆盖前备份：{root}")
+
+
+def stage(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".agent-roles-", delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.flush()
+            if path.exists():
+                shutil.copystat(path, temp)
+                os.utime(temp, None)
+            elif path.name != Path(LOCK).name:
+                temp.chmod(0o644)
+            os.fsync(stream.fileno())
+        except BaseException:
+            temp.unlink()
+            raise
+    return temp
+
+
+def write_changes(home, originals, changes):
+    staged = {}
+    applied = []
+    try:
+        for relative, data in changes.items():
+            staged[relative] = stage(home / relative, data)
+        for relative, previous in originals.items():
+            if read(home / relative) != previous:
+                raise InstallError(f"安装期间目标已变化：{relative}")
+        for relative, temp in staged.items():
+            path = home / relative
+            if read(path) != originals[relative]:
+                raise InstallError(f"覆盖前目标已变化：{relative}")
+            os.replace(temp, path)
+            applied.append(relative)
+    except BaseException:
+        for relative in reversed(applied):
+            path = home / relative
+            if read(path) != changes[relative]:
+                print(f"恢复时发现外部修改，请检查：{relative}", file=sys.stderr)
+                continue
+            try:
+                previous = originals[relative]
+                if previous is None:
+                    path.unlink()
+                else:
+                    os.replace(stage(path, previous), path)
+            except OSError:
+                print(f"恢复失败，请检查：{relative}", file=sys.stderr)
+        raise
+    finally:
+        for temp in staged.values():
+            temp.unlink(missing_ok=True)
+
+
+def install(args):
+    home = args.home.resolve()
+    parts = load_parts(args.role, args.from_tag)
+    if len({(part.path, part.key) for part in parts}) != len(parts):
+        raise InstallError("管理范围重复，请检查角色或 preset 编号")
+    for part in parts:
+        parent = (home / part.path).parent
+        if parent != parent.resolve():
+            raise InstallError(f"目标父目录含符号链接：{parent}")
+    with installation_lock(home / ".codex", args.check):
+        old_lock = read(home / LOCK)
+        if args.bootstrap:
+            if old_lock is not None:
+                raise InstallError("锁文件已存在，首次迁移模式不能重复运行")
+            files = {}
+        else:
+            if old_lock is None:
+                raise InstallError("缺少锁文件，首次迁移须提供 --bootstrap SHA256.before")
+            lock = json.loads(old_lock)
+            if lock["schema"] != 1:
+                raise InstallError("锁文件格式版本不支持")
+            files = lock["files"]
+            verify_topology(files, parts, args.role)
+        originals, changes, drift = plan(home, parts, files, args.bootstrap)
+        if drift:
+            print("发现已安装内容偏离锁文件：\n" + "\n".join(drift), file=sys.stderr)
+            if not args.force:
+                return 2
+        if args.check:
+            for relative in sorted(changes):
+                print(f"待同步：{relative}")
+            if not changes:
+                print(f"检查通过，{len(originals)} 个目标文件的受管内容已同步")
+            return int(bool(changes))
+
+        lock_bytes = (json.dumps({"schema": 1, "files": files}, indent=2, sort_keys=True,
+                                 ensure_ascii=False) + "\n").encode()
+        originals[LOCK] = old_lock
+        if lock_bytes != old_lock:
+            changes[LOCK] = lock_bytes
+        if args.force and changes:
+            backup(home, originals)
+        write_changes(home, originals, changes)
+        print(f"已同步 {len(originals) - 1} 个目标文件，锁文件：{home / LOCK}")
+        return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="只检查，不写入")
+    parser.add_argument("--force", action="store_true", help="先备份，再覆盖受管内容")
+    parser.add_argument("--role", help="只安装指定角色")
+    parser.add_argument("--from-tag", help="从本地标签安装指定角色")
+    parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
+    parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
+    args = parser.parse_args()
+    if args.check and args.force:
+        parser.error("--check 与 --force 不能同时使用")
+    if args.bootstrap and (args.role or args.force or args.from_tag):
+        parser.error("--bootstrap 只支持全量迁移，可以和 --check 搭配")
+    if args.from_tag and (not args.role or not re.fullmatch(rf"{ROLE_ID}@{SEMVER}", args.from_tag)):
+        parser.error("--from-tag 需要合法的「角色@版本」和 --role")
+    try:
+        return install(args)
+    except InstallError as exc:
+        print(f"安装停止：{exc}", file=sys.stderr)
+    except (OSError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        reason = exc.strerror if isinstance(exc, OSError) else "输入或锁文件格式无效"
+        print(f"安装停止：{reason}（{type(exc).__name__}）", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

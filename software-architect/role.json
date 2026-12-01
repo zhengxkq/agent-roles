@@ -1,0 +1,11 @@
+{
+  "id": "software-architect",
+  "chinese_name": "软件架构师",
+  "aliases": [
+    "架构师",
+    "DaZhuang"
+  ],
+  "version": "1.0.0",
+  "display_name": "大壮",
+  "preset": 1
+}

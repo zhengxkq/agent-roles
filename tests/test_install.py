@@ -1,0 +1,114 @@
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "install.py"
+
+
+class InstallationTest(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.home = self.root / "home"
+        self.repo = self.root / "repo"
+        self.repo.mkdir()
+        shutil.copy(SCRIPT, self.repo / "install.py")
+        role = self.repo / "product-manager"
+        role.mkdir()
+        (role / "role.json").write_text(json.dumps({
+            "id": "product-manager", "chinese_name": "产品经理", "aliases": ["小满"],
+            "version": "1.0.0", "preset": 3,
+        }))
+        self.skill = ".agents/skills/role-product-manager/SKILL.md"
+        self.agent = ".codex/agents/product-manager.toml"
+        self.rules = ".codex/AGENTS.md"
+        self.config = ".codex/config.toml"
+        skill = b"---\nname: role-product-manager\ndescription: PM\n---\nOriginal text\n"
+        agent = b'name = "product_manager"\n'
+        rules = b"Intro\n"
+        rule = b"- PM\n"
+        self.preset = b'[tui.presets.3]\nlabel = "PM"\n'
+        self.unmanaged = b'[unmanaged]\r\nprivate = "private example"\r\n'
+        original = {
+            self.skill: skill, self.agent: agent, self.rules: b"User\n" + rules + rule,
+            self.config: self.preset + b"\n" + self.unmanaged,
+        }
+        ledger = []
+        for relative, data in original.items():
+            path = self.home / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            ledger.append(f"{hashlib.sha256(data).hexdigest()}  {relative}\n")
+        self.manifest = self.root / "SHA256.before"
+        self.manifest.write_text("".join(ledger))
+        (role / "SKILL.md").write_bytes(skill.replace(b"\n---\n", b"\nmetadata:\n  version: \"1.0.0\"\n---\n"))
+        (role / "agent.toml").write_bytes(b"# role-version: 1.0.0\n" + agent)
+        (role / "preset.toml").write_bytes(self.preset)
+        (role / "AGENTS.md").write_bytes(rule)
+        (self.repo / "AGENTS.fragment.md").write_bytes(rules)
+
+    def install(self, *args, expected=0):
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "install.py"), "--home", str(self.home), *args],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_bootstrap_and_read_only_check(self):
+        lock = self.home / ".codex/agent-roles.lock.json"
+        self.install("--check", "--bootstrap", str(self.manifest), expected=1)
+        self.assertFalse(lock.exists())
+        self.install("--bootstrap", str(self.manifest))
+        before = lock.read_bytes()
+        self.install("--check")
+        self.assertEqual(lock.read_bytes(), before)
+        self.assertIn(self.unmanaged, (self.home / self.config).read_bytes())
+        records = json.loads(before)["files"]
+        self.assertEqual(set(records), {self.skill, self.agent, self.rules, self.config})
+        self.assertEqual(records[self.config]["sha256"], hashlib.sha256((self.home / self.config).read_bytes()).hexdigest())
+
+    def test_stops_on_managed_drift_and_backs_up_before_force(self):
+        self.install("--bootstrap", str(self.manifest))
+        config = self.home / self.config
+        tampered = config.read_bytes().replace(b'label = "PM"', b'label = "changed"') + b"# external\n"
+        config.write_bytes(tampered)
+        result = self.install(expected=2)
+        self.assertIn("preset-3", result)
+        self.assertNotIn("private example", result)
+        self.assertEqual(config.read_bytes(), tampered)
+        self.install("--force")
+        self.assertTrue(config.read_bytes().endswith(b"# external\n"))
+        saved = list((self.home / ".codex/agent-roles-backups").glob("force-*/.codex/config.toml"))
+        self.assertEqual([path.read_bytes() for path in saved], [tampered])
+        self.install("--check")
+
+    def test_detects_shared_file_changes_outside_markers(self):
+        self.install("--bootstrap", str(self.manifest))
+        config = self.home / self.config
+        changed = config.read_bytes() + b"# unrelated change\n"
+        config.write_bytes(changed)
+        result = self.install("--check", expected=2)
+        self.assertIn("整文件", result)
+        self.install(expected=2)
+        self.assertEqual(config.read_bytes(), changed)
+        self.install("--force")
+        self.assertEqual(config.read_bytes(), changed)
+        self.install("--check")
+
+    def test_bootstrap_rejects_changes_since_backup(self):
+        config = self.home / self.config
+        config.write_bytes(config.read_bytes() + b"# newer\n")
+        self.install("--bootstrap", str(self.manifest), expected=2)
+        self.assertNotIn(b"agent-roles:", config.read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()

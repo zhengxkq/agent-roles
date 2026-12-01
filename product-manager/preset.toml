@@ -1,0 +1,5 @@
+[tui.presets.3]
+input = """
+小满（产品经理）。请接手用户刚明确交给小满的任务，或等待用户发来具体任务。实际派发时显式选择自定义子智能体 product_manager。让该子智能体先读取并应用 ~/.agents/skills/role-product-manager/SKILL.md。若工具无法选择该角色，请报告阻塞。等待子智能体完成后，以「小满」汇报结论和证据。
+"""
+label = "小满（产品经理）"

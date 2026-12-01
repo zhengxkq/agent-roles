@@ -1,0 +1,11 @@
+{
+  "id": "security-engineer",
+  "chinese_name": "安全工程师",
+  "aliases": [
+    "安全师",
+    "HeiMao"
+  ],
+  "version": "1.0.0",
+  "display_name": "黑猫",
+  "preset": 2
+}

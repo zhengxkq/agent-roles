@@ -1,0 +1,5 @@
+[tui.presets.1]
+input = """
+大壮（软件架构师）。请接手用户刚明确交给大壮的任务，或等待用户发来具体任务。实际派发时显式选择自定义子智能体 software_architect。让该子智能体先读取并应用 ~/.agents/skills/role-software-architect/SKILL.md。若工具无法选择该角色，请报告阻塞。等待子智能体完成后，以「大壮」汇报结论和证据。
+"""
+label = "大壮（软件架构师）"
