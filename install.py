@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,9 @@ REPO = Path(__file__).resolve().parent
 RULES = ".codex/AGENTS.md"
 CONFIG = ".codex/config.toml"
 LOCK = ".codex/agent-roles.lock.json"
+HOOKS = ".codex/hooks.json"
+HANDOFF_SCRIPT = ".codex/role-handoff/handoff.py"
+HANDOFF_MANIFEST = ".codex/role-handoff/install.json"
 SEMVER = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 ROLE_ID = r"[a-z]+(?:-[a-z]+)+"
 
@@ -455,6 +459,89 @@ def install(args):
         return 0
 
 
+def install_handoff(args):
+    home = args.home.resolve()
+    command = f"/usr/bin/python3 -B {shlex.quote(str(home / HANDOFF_SCRIPT))} stop"
+    handler = {"type": "command", "command": command, "timeout": 1,
+               "statusMessage": "登记角色交接"}
+    group = {"hooks": [handler]}
+    with installation_lock(home / ".codex", args.check):
+        if (home / HANDOFF_SCRIPT).parent.is_symlink():
+            raise InstallError("交接目录是符号链接")
+        paths = (HOOKS, HANDOFF_SCRIPT, HANDOFF_MANIFEST)
+        original = {path: read(home / path) for path in paths}
+        before = original[HOOKS]
+        updated = append_handoff_hook(before, group)
+        script = (REPO / "role-handoff/handoff.py").read_bytes()
+        previous = original[HANDOFF_MANIFEST]
+        if previous:
+            recorded = json.loads(previous)["script_sha256"]
+            if recorded != digest(original[HANDOFF_SCRIPT]):
+                raise InstallError("已安装的交接脚本偏离安装记录")
+        elif original[HANDOFF_SCRIPT] is not None:
+            raise InstallError("交接脚本已存在但未登记")
+        manifest = {
+            "hooks_before_sha256": digest(before),
+            "hooks_after_sha256": digest(updated),
+            "script_sha256": digest(script),
+        }
+        if before == updated and previous:
+            previous_manifest = json.loads(previous)
+            if previous_manifest["hooks_after_sha256"] == digest(updated):
+                manifest["hooks_before_sha256"] = previous_manifest["hooks_before_sha256"]
+        encoded = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+        desired = {HANDOFF_SCRIPT: script, HOOKS: updated, HANDOFF_MANIFEST: encoded}
+        changes = {path: value for path, value in desired.items() if value != original[path]}
+        if args.check:
+            print("待同步：" + "、".join(changes) if changes else "角色交接安装检查通过")
+            return int(bool(changes))
+        if changes:
+            backup(home, {path: original[path] for path in paths}, prefix="handoff")
+            (home / HANDOFF_SCRIPT).parent.mkdir(mode=0o700, exist_ok=True)
+            write_changes(home, original, changes)
+        print(f"交接安装记录：{home / HANDOFF_MANIFEST}")
+        return 0
+
+
+def append_handoff_hook(before, group):
+    if before is None:
+        return (json.dumps({"hooks": {"Stop": [group]}}, ensure_ascii=False, indent=2) + "\n").encode()
+    raw = before.decode()
+    parsed = json.loads(raw)
+    stop = parsed["hooks"].setdefault("Stop", [])
+    handler = group["hooks"][0]
+    matching = [
+        item for entry in stop for item in entry["hooks"]
+        if item.get("statusMessage") == handler["statusMessage"]
+        or item.get("command") == handler["command"]
+    ]
+    if matching:
+        if matching != [handler]:
+            raise InstallError("已有角色交接 hook 与安装定义不符")
+        return before
+    stop.append(group)
+    decoder = json.JSONDecoder()
+    stops = list(re.finditer(r'"Stop"\s*:\s*(?=\[)', raw))
+    if len(stops) == 1:
+        start = stops[0].end()
+        old_items, end = decoder.raw_decode(raw, start)
+        chunk = json.dumps(group, ensure_ascii=False)
+        # Insert before the original trailing whitespace and closing bracket.
+        offset = len(raw[:end - 1].rstrip())
+        new = raw[:offset] + ("," if old_items else "") + "\n      " + chunk + raw[offset:]
+    elif not stops and len(list(re.finditer(r'"hooks"\s*:\s*(?=\{)', raw))) == 1:
+        start = re.search(r'"hooks"\s*:\s*(?=\{)', raw).end()
+        events, end = decoder.raw_decode(raw, start)
+        offset = len(raw[:end - 1].rstrip())
+        new = (raw[:offset] + ("," if events else "") + '\n    "Stop": '
+               + json.dumps([group], ensure_ascii=False) + raw[offset:])
+    else:
+        raise InstallError("无法唯一定位 hooks.json 的 Stop 数组")
+    if json.loads(new) != parsed:
+        raise InstallError("交接 hook 安装改变了现有配置")
+    return new.encode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="只检查，不写入")
@@ -462,11 +549,14 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--role", help="只安装指定角色")
     selection.add_argument("--add-role", help="登记新角色及其全局规则和快捷入口")
+    selection.add_argument("--handoff", action="store_true", help="安装角色交接脚本及 Stop hook")
     parser.add_argument("--migrate-entrypoints", action="store_true", help="为已安装角色增删全局规则和快捷入口")
     parser.add_argument("--from-tag", help="从本地标签安装指定角色")
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
     parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
     args = parser.parse_args()
+    if args.handoff and (args.bootstrap or args.force or args.from_tag or args.migrate_entrypoints):
+        parser.error("--handoff 可以和 --check、--home 搭配")
     if args.check and args.force:
         parser.error("--check 与 --force 不能同时使用")
     if args.add_role and (args.bootstrap or args.force or args.from_tag):
@@ -478,7 +568,7 @@ def main():
     if args.from_tag and (not args.role or not re.fullmatch(rf"{ROLE_ID}@{SEMVER}", args.from_tag)):
         parser.error("--from-tag 需要合法的「角色@版本」和 --role")
     try:
-        return install(args)
+        return install_handoff(args) if args.handoff else install(args)
     except InstallError as exc:
         print(f"安装停止：{exc}", file=sys.stderr)
     except (OSError, KeyError, TypeError, AttributeError, ValueError) as exc:

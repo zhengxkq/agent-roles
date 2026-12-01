@@ -71,6 +71,16 @@ python3 install.py --role product-manager
 - 已安装角色增删全局规则时，先运行 `python3 install.py --check --role interaction-designer --migrate-entrypoints`，再去掉 `--check` 执行。迁移会先备份到 `~/.codex/agent-roles-backups/entrypoints-*`。普通安装遇到锁文件和源目录范围不一致时会停止。
 - 首次接管使用 `python3 install.py --bootstrap /绝对路径/SHA256.before`。清单的每行是 64 位 SHA-256、两个空格、目标相对用户目录的路径。先备份清单中的全部目标文件，并用 `--check --bootstrap` 预检。清单仅在锁文件尚未生成时使用。
 
+## 角色对话交接
+
+用 `python3 install.py --handoff` 安装，用 `python3 install.py --handoff --check` 核对安装。安装先备份，再向 `~/.codex/hooks.json` 的 Stop 列表追加一个命令。前后哈希在 `~/.codex/role-handoff/install.json`。部署脚本在 `~/.codex/role-handoff/handoff.py`。
+
+安装后，在 Codex CLI 运行 `/hooks`，或在桌面端打开「设置 → Hooks」，逐条审查并信任「登记角色交接」的 Stop hook。信任记录由 Codex 写入。部署命令保留原有 hooks。
+
+大成在角色开始执行前用 `register <对话ID> <角色ID> <工作包> <下一角色ID>` 登记。Hook 按会话和轮次去重，摘要取最后回复的前 1,000 字。普通未登记对话和通常的 `codex exec` 会话不写入。用 `claim` 领取新记录，用 `claimed` 看领取后尚未确认的记录，核实下一棒实际派发后用 `done <记录ID> --next-thread <对话ID>` 确认。非交付轮次用 `--no-dispatch <理由>` 确认。所有这些子命令都通过部署脚本执行。
+
+收件箱留在本机，持久化状态为 `new`、`claimed`、`done`。已领取的轮次需要核对实际派发记录后再恢复。Hook 遇到锁超时或本地写入故障会让原对话继续，使用大成技能里约定的 `wait_threads` 回退。
+
 ## 从标签回退
 
 从本地标签恢复指定角色的技能、子 Agent 配置、和全局角色条目。历史标签原有的编号快捷入口已退役。仓库当前分支的文件和其他角色的来源保持原样。
