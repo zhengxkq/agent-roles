@@ -1,1 +1,1 @@
-- **小满（产品经理，也可叫产品）**：读取 [`role-product-manager/SKILL.md`](/Users/haydon/.agents/skills/role-product-manager/SKILL.md)。
+- **小满（产品经理，兼产品设计，也可叫产品、产品设计）**：读取 [`role-product-manager/SKILL.md`](/Users/haydon/.agents/skills/role-product-manager/SKILL.md)。
