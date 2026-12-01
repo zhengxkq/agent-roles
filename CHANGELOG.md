@@ -2,6 +2,8 @@
 
 ## 2026-12-01
 
+- 发布 `chief-executive@2.3.0`。符合 Magpie 开关和会话时间条件的 ChatGPT 主会话可派发 GLM 5.4 子 Agent，独立 GLM Codex 对话保留为回退路径。
+
 - 发布 `chief-executive@2.2.0`。编码实施与返修统一在新开的 GLM 5.4 Codex 对话中完成，并通过路由日志或会话元数据核对主模型。
 
 - 发布 `chief-executive@2.1.0`。明确大成在既有授权内直接推进常规分项，专业角色独立签认，编码实施与返修派单显式使用 GLM 5.4。
