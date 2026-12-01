@@ -153,6 +153,45 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), before)
         self.assertFalse((self.home / ".agents/skills/role-interaction-designer").exists())
 
+    def source_with_preset(self):
+        source = self.prepare_new_role()
+        meta = json.loads((source / "role.json").read_text())
+        meta["preset"] = 4
+        (source / "role.json").write_text(json.dumps(meta))
+        (source / "AGENTS.md").write_bytes(b"- Interaction Designer\n")
+        (source / "preset.toml").write_bytes(b'[tui.presets.4]\nlabel = "ID"\n')
+        return source
+
+    def test_registers_new_role_with_entrypoints_in_one_install(self):
+        self.source_with_preset()
+        config = self.home / self.config
+        rules = self.home / self.rules
+        lock = self.home / ".codex/agent-roles.lock.json"
+        old_config, old_rules, old_lock = config.read_bytes(), rules.read_bytes(), lock.read_bytes()
+        options = ("--add-role", "interaction-designer")
+        self.install("--check", *options, expected=1)
+        self.assertEqual(config.read_bytes(), old_config)
+        self.assertEqual(rules.read_bytes(), old_rules)
+        self.assertEqual(lock.read_bytes(), old_lock)
+        self.install(*options)
+        self.assertIn(b'[tui.presets.4]\nlabel = "ID"\n', config.read_bytes())
+        self.assertIn(b'- Interaction Designer\n', rules.read_bytes())
+        self.assertTrue(config.read_bytes().endswith(self.unmanaged))
+        self.install("--check")
+        backups = self.home / ".codex/agent-roles-backups"
+        saved = list(backups.glob("entrypoints-*/.codex/config.toml"))
+        self.assertEqual([path.read_bytes() for path in saved], [old_config])
+
+    def test_new_role_with_entrypoints_rejects_shared_file_drift(self):
+        self.source_with_preset()
+        config = self.home / self.config
+        changed = config.read_bytes() + b"# local edit\n"
+        config.write_bytes(changed)
+        result = self.install("--add-role", "interaction-designer", expected=2)
+        self.assertIn(self.config, result)
+        self.assertEqual(config.read_bytes(), changed)
+        self.assertFalse((self.home / ".agents/skills/role-interaction-designer").exists())
+
     def release_new_role_with_entrypoints(self):
         source = self.prepare_new_role()
         self.install("--add-role", "interaction-designer")

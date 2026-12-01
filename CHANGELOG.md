@@ -2,6 +2,8 @@
 
 ## 2026-12-01
 
+- 发布 `chief-executive@1.0.0`。新增 CEO「大成」，负责跨角色总控与最终验收，使用 preset 6。安装脚本支持新角色和入口一次登记。
+
 - 发布 `database-engineer@1.1.0`。命名为「库叔」，加入全局角色规则和 preset 5。
 
 - 发布 `interaction-designer@1.1.0`。命名为「小桥」，支持按名字调用，并加入全局角色规则和 preset 4。

@@ -1,0 +1,1 @@
+- **大成（CEO，也可叫首席执行官）**：读取 [`role-chief-executive/SKILL.md`](/Users/haydon/.agents/skills/role-chief-executive/SKILL.md)。涉及多角色协调时，由持有用户上下文的会话以大成身份总控和验收。

@@ -181,13 +181,19 @@ def plan_new_role(home, parts, lock_files):
     originals = {}
     changes = {}
     for part in parts:
-        if part.key != "file":
-            raise InstallError("新增角色只能登记技能和 Agent 文件，快捷入口需单独迁移")
-        if part.path in lock_files or read(home / part.path) is not None:
-            raise InstallError(f"新增角色的目标已存在：{part.path}")
-        originals[part.path] = None
-        changes[part.path] = part.data
-        lock_files[part.path] = {"sha256": digest(part.data), "parts": {part.key: part.record()}}
+        path = part.path
+        if path in (RULES, CONFIG):
+            originals[path] = read_locked_entrypoint(home, path, lock_files)
+            records = lock_files[path]["parts"]
+            changes[path] = insert_entrypoint(originals[path], part, records)
+            records[part.key] = part.record()
+            lock_files[path]["sha256"] = digest(changes[path])
+        else:
+            if path in lock_files or read(home / path) is not None:
+                raise InstallError(f"新增角色的目标已存在：{path}")
+            originals[path] = None
+            changes[path] = part.data
+            lock_files[path] = {"sha256": digest(part.data), "parts": {part.key: part.record()}}
     return originals, changes
 
 
@@ -247,6 +253,16 @@ def insert_entrypoint(data, part, records):
     return data[:offset] + part.wrap() + data[offset:]
 
 
+def read_locked_entrypoint(home, path, lock_files):
+    if path not in lock_files:
+        raise InstallError(f"{path} 尚未登记，无法定位角色入口")
+    data = read(home / path)
+    expected = lock_files[path]["sha256"]
+    if data is None or digest(data) != expected:
+        raise InstallError(f"{path} [整文件] SHA-256 {expected} → {digest(data) or '文件缺失'}")
+    return data
+
+
 def plan_entrypoints(home, parts, lock_files, role):
     installed = installed_parts(lock_files, role)
     desired = {(part.path, part.key): part for part in parts}
@@ -256,11 +272,7 @@ def plan_entrypoints(home, parts, lock_files, role):
     adding = desired.keys() - installed
     removing = installed - desired.keys()
     paths = {path for path, _ in adding | removing}
-    snapshots = {path: read(home / path) for path in paths}
-    for path, data in snapshots.items():
-        expected = lock_files[path]["sha256"]
-        if digest(data) != expected:
-            raise InstallError(f"{path} [整文件] SHA-256 {expected} → {digest(data) or '文件缺失'}")
+    snapshots = {path: read_locked_entrypoint(home, path, lock_files) for path in paths}
 
     retained = [part for key, part in desired.items() if key in installed]
     originals, changes, drift = plan(home, retained, lock_files, None)
@@ -350,7 +362,7 @@ def write_changes(home, originals, changes, adding_role=False):
             path = home / relative
             if read(path) != originals[relative]:
                 raise InstallError(f"覆盖前目标已变化：{relative}")
-            if adding_role and relative != LOCK:
+            if adding_role and originals[relative] is None:
                 os.link(temp, path)
             else:
                 os.replace(temp, path)
@@ -431,7 +443,8 @@ def install(args):
             changes[LOCK] = lock_bytes
         if args.force and changes:
             backup(home, originals)
-        if args.migrate_entrypoints and changes:
+        adds_entrypoints = args.add_role and any(path in (RULES, CONFIG) for path in changes)
+        if changes and (args.migrate_entrypoints or adds_entrypoints):
             backup(home, originals, prefix="entrypoints")
         write_changes(home, originals, changes, adding_role=bool(args.add_role))
         print(f"已同步 {len(originals) - 1} 个目标文件，锁文件：{home / LOCK}")
@@ -444,7 +457,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="先备份，再覆盖受管内容")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--role", help="只安装指定角色")
-    selection.add_argument("--add-role", help="登记没有快捷入口的新角色")
+    selection.add_argument("--add-role", help="登记新角色及其全局规则和快捷入口")
     parser.add_argument("--migrate-entrypoints", action="store_true", help="为已安装角色增删全局规则和快捷入口")
     parser.add_argument("--from-tag", help="从本地标签安装指定角色")
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
