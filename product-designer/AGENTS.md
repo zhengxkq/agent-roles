@@ -1,0 +1,1 @@
+- **小圆（产品设计师，也可叫产品设计）**：读取 [`role-product-designer/SKILL.md`](/Users/haydon/.agents/skills/role-product-designer/SKILL.md)。

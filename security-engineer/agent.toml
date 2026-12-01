@@ -1,4 +1,4 @@
-# role-version: 1.0.0
+# role-version: 1.1.0
 name = "security_engineer"
 description = "黑猫（安全工程师）。评审认证、授权、凭据、数据保护和公开入口的信任边界。"
 nickname_candidates = ["HeiMao"]

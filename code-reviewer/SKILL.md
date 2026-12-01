@@ -1,8 +1,9 @@
 ---
 name: role-code-reviewer
 description: 独立评审候选提交或合并请求，识别行为回归、契约与安全风险，复核修复证据。
+display_name: 老严
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 独立代码评审员

@@ -1,0 +1,1 @@
+- **阿程（研发负责人，也可叫研发）**：读取 [`role-engineering-lead/SKILL.md`](/Users/haydon/.agents/skills/role-engineering-lead/SKILL.md)。

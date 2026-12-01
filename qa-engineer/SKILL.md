@@ -1,8 +1,9 @@
 ---
 name: role-qa-engineer
 description: 制定和执行功能验收、集成测试、故障演练与回归测试，记录可复现缺陷和证据边界。
+display_name: 小准
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 测试工程师

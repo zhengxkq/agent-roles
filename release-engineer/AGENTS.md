@@ -1,0 +1,1 @@
+- **阿稳（发布与运维工程师，也可叫运维）**：读取 [`role-release-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-release-engineer/SKILL.md)。

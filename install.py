@@ -92,18 +92,19 @@ def load_role(role, tag):
         Part(f".agents/skills/role-{role}/SKILL.md", "file", skill, version, role),
         Part(f".codex/agents/{role}.toml", "file", agent, version, role),
     ]
-    if "preset" in meta:
+    # Historical tags used the preset field to declare a global role rule.
+    if meta.get("global_rule") or "preset" in meta:
+        entries = source(f"{role}/AGENTS.md", tag)
+        parts.append(Part(RULES, role, entries, version, role))
+    # Keep legacy source compatibility without restoring retired shortcuts from tags.
+    if "preset" in meta and tag is None:
         preset = meta["preset"]
         if type(preset) is not int or preset < 1:
             raise InstallError(f"{role} 的 preset 编号无效")
-        entries = source(f"{role}/AGENTS.md", tag)
         stanza = source(f"{role}/preset.toml", tag)
         if not stanza.startswith(f"[tui.presets.{preset}]\n".encode()):
             raise InstallError(f"{role} 的 preset.toml 表头与 role.json 不一致")
-        parts.extend([
-            Part(RULES, role, entries, version, role),
-            Part(CONFIG, f"preset-{preset}", stanza, version, role),
-        ])
+        parts.append(Part(CONFIG, f"preset-{preset}", stanza, version, role))
     return parts
 
 
@@ -291,7 +292,10 @@ def plan_entrypoints(home, parts, lock_files, role):
             start, end, _ = block_slice(data, Part(path, key, b""), False)
             data = data[:start] + data[end:]
             del records[key]
-        info["sha256"] = digest(data)
+        if records:
+            info["sha256"] = digest(data)
+        else:
+            del lock_files[path]
         changes[path] = data
     return originals, changes, drift
 

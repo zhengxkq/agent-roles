@@ -1,6 +1,11 @@
 {
   "id": "backend-engineer",
   "chinese_name": "后端工程师",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "后端",
+    "ShiTou"
+  ],
+  "version": "1.2.0",
+  "display_name": "石头",
+  "global_rule": true
 }

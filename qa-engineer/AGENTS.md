@@ -1,0 +1,1 @@
+- **小准（测试工程师，也可叫QA）**：读取 [`role-qa-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-qa-engineer/SKILL.md)。

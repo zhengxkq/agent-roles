@@ -3,7 +3,7 @@ name: role-product-manager
 description: 定义产品需求、业务规则、版本边界和验收场景，整理产品评审中的待拍板项。
 display_name: 小满
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 产品经理

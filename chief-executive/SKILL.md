@@ -3,7 +3,7 @@ name: role-chief-executive
 description: 在用户要求大成或 CEO 总控、组织多个专业角色交付、处理跨角色分歧或做最终验收时使用。
 display_name: 大成
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 大成（CEO）

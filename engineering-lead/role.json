@@ -1,6 +1,11 @@
 {
   "id": "engineering-lead",
   "chinese_name": "研发负责人",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "研发",
+    "ACheng"
+  ],
+  "version": "1.2.0",
+  "display_name": "阿程",
+  "global_rule": true
 }

@@ -1,8 +1,9 @@
 ---
 name: role-release-engineer
 description: 规划或执行获授权的部署、灰度、发布验收、环境核查和回滚演练。
+display_name: 阿稳
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 发布与运维工程师

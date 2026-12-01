@@ -3,7 +3,7 @@ name: role-software-architect
 description: 编写或评审软件详细设计，核查现有系统边界，定技术选型、跨服务契约、数据流和演进方案。
 display_name: 大壮
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 软件架构师

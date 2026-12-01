@@ -5,7 +5,7 @@
     "安全师",
     "HeiMao"
   ],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "黑猫",
-  "preset": 2
+  "global_rule": true
 }

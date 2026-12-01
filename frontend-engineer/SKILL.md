@@ -1,8 +1,9 @@
 ---
 name: role-frontend-engineer
 description: 实现前端页面、状态、交互及 API 接入，按现有组件与数据边界做浏览器验证。
+display_name: 小鹿
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 前端工程师

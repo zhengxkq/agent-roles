@@ -1,6 +1,11 @@
 {
   "id": "frontend-engineer",
   "chinese_name": "前端工程师",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "前端",
+    "XiaoLu"
+  ],
+  "version": "1.2.0",
+  "display_name": "小鹿",
+  "global_rule": true
 }

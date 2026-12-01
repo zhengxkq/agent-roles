@@ -1,6 +1,11 @@
 {
   "id": "release-engineer",
   "chinese_name": "发布与运维工程师",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "运维",
+    "AWen"
+  ],
+  "version": "1.2.0",
+  "display_name": "阿稳",
+  "global_rule": true
 }

@@ -1,6 +1,11 @@
 {
   "id": "code-reviewer",
   "chinese_name": "独立代码评审员",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "代码评审",
+    "LaoYan"
+  ],
+  "version": "1.2.0",
+  "display_name": "老严",
+  "global_rule": true
 }

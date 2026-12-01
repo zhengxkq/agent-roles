@@ -3,7 +3,7 @@ name: role-security-engineer
 description: 做防御性的安全方案或代码评审，核查认证、授权、敏感数据、凭据和服务间信任边界。
 display_name: 黑猫
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 安全工程师

@@ -153,6 +153,19 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), before)
         self.assertFalse((self.home / ".agents/skills/role-interaction-designer").exists())
 
+    def test_named_role_can_install_global_rule_without_a_preset(self):
+        source = self.prepare_new_role()
+        meta = json.loads((source / "role.json").read_text())
+        meta["global_rule"] = True
+        (source / "role.json").write_text(json.dumps(meta))
+        (source / "AGENTS.md").write_bytes(b"- Interaction Designer\n")
+        config = self.home / self.config
+        config_before = config.read_bytes()
+        self.install("--add-role", "interaction-designer")
+        self.assertEqual(config.read_bytes(), config_before)
+        self.assertIn(b"- Interaction Designer\n", (self.home / self.rules).read_bytes())
+        self.install("--check")
+
     def source_with_preset(self):
         source = self.prepare_new_role()
         meta = json.loads((source / "role.json").read_text())

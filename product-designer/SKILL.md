@@ -1,8 +1,9 @@
 ---
 name: role-product-designer
 description: 设计产品入口、信息架构、用户流程、界面状态、交互文案和可供研发实现的原型。
+display_name: 小圆
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 产品设计师

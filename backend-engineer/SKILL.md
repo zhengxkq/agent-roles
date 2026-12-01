@@ -1,8 +1,9 @@
 ---
 name: role-backend-engineer
 description: 实现后端业务、API、持久化、异步作业、第三方集成与后端缺陷修复。
+display_name: 石头
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 后端工程师

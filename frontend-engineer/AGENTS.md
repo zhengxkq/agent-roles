@@ -1,0 +1,1 @@
+- **小鹿（前端工程师，也可叫前端）**：读取 [`role-frontend-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-frontend-engineer/SKILL.md)。

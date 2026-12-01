@@ -1,6 +1,11 @@
 {
   "id": "product-designer",
   "chinese_name": "产品设计师",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "产品设计",
+    "XiaoYuan"
+  ],
+  "version": "1.2.0",
+  "display_name": "小圆",
+  "global_rule": true
 }

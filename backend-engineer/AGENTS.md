@@ -1,0 +1,1 @@
+- **石头（后端工程师，也可叫后端）**：读取 [`role-backend-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-backend-engineer/SKILL.md)。

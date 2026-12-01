@@ -1,6 +1,11 @@
 {
   "id": "qa-engineer",
   "chinese_name": "测试工程师",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "QA",
+    "XiaoZhun"
+  ],
+  "version": "1.2.0",
+  "display_name": "小准",
+  "global_rule": true
 }

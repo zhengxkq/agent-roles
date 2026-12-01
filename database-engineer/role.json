@@ -6,7 +6,7 @@
     "数据库工程师",
     "KuShu"
   ],
-  "version": "1.1.0",
+  "version": "1.2.0",
   "display_name": "库叔",
-  "preset": 5
+  "global_rule": true
 }

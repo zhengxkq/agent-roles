@@ -5,7 +5,7 @@
     "产品",
     "XiaoMan"
   ],
-  "version": "1.0.0",
+  "version": "1.1.0",
   "display_name": "小满",
-  "preset": 3
+  "global_rule": true
 }

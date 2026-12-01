@@ -1,8 +1,9 @@
 ---
 name: role-engineering-lead
 description: 把产品和详设拆成可实施可验收的工作包，管理依赖、并行实施、任务交接及集成验收。
+display_name: 阿程
 metadata:
-  version: "1.0.0"
+  version: "1.2.0"
 ---
 
 # 研发负责人
