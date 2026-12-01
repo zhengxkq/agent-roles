@@ -1,6 +1,12 @@
 {
   "id": "interaction-designer",
   "chinese_name": "交互设计师",
-  "aliases": ["交互设计", "交互"],
-  "version": "1.0.0"
+  "aliases": [
+    "交互设计",
+    "交互",
+    "XiaoQiao"
+  ],
+  "version": "1.1.0",
+  "display_name": "小桥",
+  "preset": 4
 }

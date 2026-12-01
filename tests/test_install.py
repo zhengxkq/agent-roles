@@ -153,6 +153,68 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(lock.read_bytes(), before)
         self.assertFalse((self.home / ".agents/skills/role-interaction-designer").exists())
 
+    def release_new_role_with_entrypoints(self):
+        source = self.prepare_new_role()
+        self.install("--add-role", "interaction-designer")
+        for name in ("role.json", "SKILL.md", "agent.toml"):
+            p = source / name
+            p.write_bytes(p.read_bytes().replace(b"1.0.0", b"1.1.0"))
+        meta = json.loads((source / "role.json").read_text())
+        meta["preset"] = 4
+        (source / "role.json").write_text(json.dumps(meta))
+        (source / "AGENTS.md").write_bytes(b"- Interaction Designer\n")
+        (source / "preset.toml").write_bytes(b'[tui.presets.4]\nlabel = "ID"\n')
+        return source
+
+    def test_migrates_entrypoints_and_can_remove_them_on_rollback(self):
+        source = self.release_new_role_with_entrypoints()
+        lock = self.home / ".codex/agent-roles.lock.json"
+        before = lock.read_bytes()
+        rules = self.home / self.rules
+        config = self.home / self.config
+        old_rules, old_config = rules.read_bytes(), config.read_bytes()
+        options = ("--role", "interaction-designer", "--migrate-entrypoints")
+        self.install("--check", *options, expected=1)
+        self.assertEqual(lock.read_bytes(), before)
+        self.install(*options)
+        self.assertEqual(
+            rules.read_bytes(),
+            old_rules + b'<!-- agent-roles:interaction-designer:begin -->\n'
+            b'- Interaction Designer\n<!-- agent-roles:interaction-designer:end -->\n',
+        )
+        self.assertEqual(
+            config.read_bytes(),
+            old_config.replace(
+                b'# agent-roles:preset-3:end\n',
+                b'# agent-roles:preset-3:end\n# agent-roles:preset-4:begin\n'
+                b'[tui.presets.4]\nlabel = "ID"\n# agent-roles:preset-4:end\n',
+            ),
+        )
+        self.install("--check")
+        for name in ("role.json", "SKILL.md", "agent.toml"):
+            p = source / name
+            p.write_bytes(p.read_bytes().replace(b"1.1.0", b"1.0.0"))
+        meta = json.loads((source / "role.json").read_text())
+        del meta["preset"]
+        (source / "role.json").write_text(json.dumps(meta))
+        self.install(*options)
+        self.assertEqual(rules.read_bytes(), old_rules)
+        self.assertEqual(config.read_bytes(), old_config)
+        self.assertEqual(lock.read_bytes(), before)
+        self.install("--check")
+
+    def test_entrypoint_migration_refuses_shared_file_drift(self):
+        self.release_new_role_with_entrypoints()
+        config = self.home / self.config
+        modified = config.read_bytes() + b"# another change\n"
+        config.write_bytes(modified)
+        lock = self.home / ".codex/agent-roles.lock.json"
+        before = lock.read_bytes()
+        result = self.install("--role", "interaction-designer", "--migrate-entrypoints", expected=2)
+        self.assertIn(self.config, result)
+        self.assertEqual(config.read_bytes(), modified)
+        self.assertEqual(lock.read_bytes(), before)
+
     def test_bootstrap_rejects_changes_since_backup(self):
         config = self.home / self.config
         config.write_bytes(config.read_bytes() + b"# newer\n")

@@ -1,0 +1,1 @@
+- **小桥（交互设计师，也可叫交互设计、交互）**：读取 [`role-interaction-designer/SKILL.md`](/Users/haydon/.agents/skills/role-interaction-designer/SKILL.md)。

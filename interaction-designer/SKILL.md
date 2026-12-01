@@ -1,8 +1,9 @@
 ---
 name: role-interaction-designer
 description: 在需要设计或细化页面操作、控件行为、界面反馈、错误恢复、键盘交互或可点原型时使用。
+display_name: 小桥
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 交互设计师

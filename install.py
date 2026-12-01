@@ -49,6 +49,8 @@ class Part:
         return tuple((prefix.format(edge) + "\n").encode() for edge in ("begin", "end"))
 
     def wrap(self):
+        if not self.data or not self.data.endswith(b"\n") or b"agent-roles:" in self.data:
+            raise InstallError(f"{self.path} [{self.key}] 的源片段须以换行结尾并且不能包含管理标记")
         begin, end = self.markers()
         return begin + self.data + end
 
@@ -133,8 +135,6 @@ def match_once(data, token, label):
 
 def block_slice(data, part, bootstrap):
     label = f"{part.path} [{part.key}]"
-    if not part.data or not part.data.endswith(b"\n") or b"agent-roles:" in part.data:
-        raise InstallError(f"{label} 的源片段须以换行结尾并且不能包含管理标记")
     begin, end = part.markers()
     if bootstrap:
         if begin in data or end in data:
@@ -161,13 +161,17 @@ def verify_bootstrap(manifest, originals):
             raise InstallError(f"备份后目标已变化：{relative}，预期 {hashes[relative]}，实际 {digest(data)}")
 
 
-def verify_topology(lock_files, parts, role):
-    installed = {
+def installed_parts(lock_files, role):
+    return {
         (path, key)
         for path, info in lock_files.items()
         for key, record in info["parts"].items()
         if role is None or record["role"] == role
     }
+
+
+def verify_topology(lock_files, parts, role):
+    installed = installed_parts(lock_files, role)
     desired = {(part.path, part.key) for part in parts}
     if installed != desired:
         raise InstallError("管理范围与锁文件不一致，请先迁移角色或快捷入口的增删")
@@ -223,6 +227,63 @@ def plan(home, parts, lock_files, manifest):
     return originals, changed, drift
 
 
+def insert_entrypoint(data, part, records):
+    if part.key in records:
+        raise InstallError(f"{part.path} 已登记入口 {part.key}")
+    if part.path == CONFIG:
+        number = part.key.removeprefix("preset-").encode()
+        keys = [rb"""(?:%s|"%s"|'%s')""" % (key, key, key) for key in (b"tui", b"presets", number)]
+        table = rb"(?m)^[ \t]*\[\[?[ \t]*" + rb"[ \t]*\.[ \t]*".join(keys)
+        if re.search(table + rb"[ \t]*[.\]]", data):
+            raise InstallError(f"{part.path} 的 preset {number.decode()} 已存在")
+    if any(marker in data for marker in part.markers()):
+        raise InstallError(f"{part.path} 存在未登记的入口标记 {part.key}")
+    if not records:
+        raise InstallError(f"{part.path} 缺少可定位的已有入口标记")
+    offset = max(
+        match_once(data, Part(part.path, key, b"").markers()[1], f"{part.path} [{key}]").end()
+        for key in records
+    )
+    return data[:offset] + part.wrap() + data[offset:]
+
+
+def plan_entrypoints(home, parts, lock_files, role):
+    installed = installed_parts(lock_files, role)
+    desired = {(part.path, part.key): part for part in parts}
+    shared = {RULES, CONFIG}
+    if not installed or any(path not in shared for path, _ in installed ^ desired.keys()):
+        raise InstallError("只能迁移已安装角色的全局规则和快捷入口")
+    adding = desired.keys() - installed
+    removing = installed - desired.keys()
+    paths = {path for path, _ in adding | removing}
+    snapshots = {path: read(home / path) for path in paths}
+    for path, data in snapshots.items():
+        expected = lock_files[path]["sha256"]
+        if digest(data) != expected:
+            raise InstallError(f"{path} [整文件] SHA-256 {expected} → {digest(data) or '文件缺失'}")
+
+    retained = [part for key, part in desired.items() if key in installed]
+    originals, changes, drift = plan(home, retained, lock_files, None)
+    originals.update(snapshots)
+    if drift:
+        return originals, changes, drift
+    for path in sorted(paths):
+        data = changes.get(path, snapshots[path])
+        info = lock_files[path]
+        records = info["parts"]
+        for key in sorted(key for candidate, key in adding if candidate == path):
+            part = desired[path, key]
+            data = insert_entrypoint(data, part, records)
+            records[key] = part.record()
+        for key in sorted(key for candidate, key in removing if candidate == path):
+            start, end, _ = block_slice(data, Part(path, key, b""), False)
+            data = data[:start] + data[end:]
+            del records[key]
+        info["sha256"] = digest(data)
+        changes[path] = data
+    return originals, changes, drift
+
+
 @contextmanager
 def installation_lock(directory, check):
     fd = os.open(directory, os.O_RDONLY)
@@ -233,12 +294,12 @@ def installation_lock(directory, check):
         os.close(fd)
 
 
-def backup(home, snapshots):
+def backup(home, snapshots, prefix="force"):
     base = home / ".codex/agent-roles-backups"
     base.mkdir(mode=0o700, exist_ok=True)
     # mkdtemp also ensures a private directory and a unique name for close calls.
     stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%z")
-    root = Path(tempfile.mkdtemp(prefix=f"force-{stamp}-", dir=base))
+    root = Path(tempfile.mkdtemp(prefix=f"{prefix}-{stamp}-", dir=base))
     hashes = {}
     for relative, data in snapshots.items():
         hashes[relative] = digest(data)
@@ -346,6 +407,8 @@ def install(args):
         if args.add_role:
             originals, changes = plan_new_role(home, parts, files)
             drift = []
+        elif args.migrate_entrypoints:
+            originals, changes, drift = plan_entrypoints(home, parts, files, args.role)
         else:
             if not args.bootstrap:
                 verify_topology(files, parts, args.role)
@@ -368,6 +431,8 @@ def install(args):
             changes[LOCK] = lock_bytes
         if args.force and changes:
             backup(home, originals)
+        if args.migrate_entrypoints and changes:
+            backup(home, originals, prefix="entrypoints")
         write_changes(home, originals, changes, adding_role=bool(args.add_role))
         print(f"已同步 {len(originals) - 1} 个目标文件，锁文件：{home / LOCK}")
         return 0
@@ -380,6 +445,7 @@ def main():
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--role", help="只安装指定角色")
     selection.add_argument("--add-role", help="登记没有快捷入口的新角色")
+    parser.add_argument("--migrate-entrypoints", action="store_true", help="为已安装角色增删全局规则和快捷入口")
     parser.add_argument("--from-tag", help="从本地标签安装指定角色")
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
     parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
@@ -388,6 +454,8 @@ def main():
         parser.error("--check 与 --force 不能同时使用")
     if args.add_role and (args.bootstrap or args.force or args.from_tag):
         parser.error("--add-role 可以和 --check 搭配")
+    if args.migrate_entrypoints and (not args.role or args.force or args.bootstrap):
+        parser.error("--migrate-entrypoints 需要 --role，可以和 --check 或 --from-tag 搭配")
     if args.bootstrap and (args.role or args.force or args.from_tag):
         parser.error("--bootstrap 只支持全量迁移，可以和 --check 搭配")
     if args.from_tag and (not args.role or not re.fullmatch(rf"{ROLE_ID}@{SEMVER}", args.from_tag)):
