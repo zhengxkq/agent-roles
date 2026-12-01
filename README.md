@@ -1,6 +1,6 @@
 # 本机 AI 角色版本库
 
-11 个角色各有一个以 ID 命名的目录。修改本仓库里的源文件，再安装到本机。
+每个角色有一个以 ID 命名的目录。修改本仓库里的源文件，再安装到本机。
 
 | 源文件 | 安装位置 |
 | --- | --- |
@@ -10,7 +10,7 @@
 | `<角色>/preset.toml` | `~/.codex/config.toml` 内对应快捷入口的标记段 |
 | `<角色>/role.json` | 仓库内的角色信息，包含 ID、中文职位、别名、版本，以及已有的显示名和 preset 编号 |
 
-大壮（软件架构师）、黑猫（安全工程师）、小满（产品经理）分别使用 preset 1、2、3。其余角色使用原有职位和入口。
+大壮（软件架构师）、黑猫（安全工程师）、小满（产品经理）分别使用 preset 1、2、3。交互设计师（`interaction-designer`）负责具体操作、控件状态和反馈。产品设计师（`product-designer`）负责产品整体流程和信息架构。
 
 ## 修改与发版
 
@@ -49,8 +49,9 @@ python3 install.py --role product-manager
 - `~/.codex/agent-roles.lock.json` 记录每个目标的整文件 SHA-256。每个受管文件或共享片段有独立 SHA-256 和对应的角色版本。通用角色说明没有单独的角色版本。
 - 本地改动会让安装停止。脚本报告变更文件、可定位的角色段落及新旧哈希。共享文件在标记外发生改动也会触发检查。
 - 要保留受管段落中的手工编辑，先把相应修改合入仓库，再执行 `python3 install.py --force --role product-manager`（全量安装可省略 `--role`）。强制安装在写入前把本次目标和旧锁文件备份至 `~/.codex/agent-roles-backups/force-*`。共享文件只替换完整标记之间的受管内容，保留标记外的原字节。若标记缺失、重复或嵌套，先按备份修复边界。
-- 角色或 preset 的增删、编号变动涉及安装范围迁移。普通安装遇到锁文件和源目录范围不一致时会停止。
-- 首次接管使用 `python3 install.py --bootstrap /绝对路径/SHA256.before`。清单的每行是 64 位 SHA-256、两个空格、目标相对用户目录的路径。先备份所有 24 个文件，并用 `--check --bootstrap` 预检。清单仅在锁文件尚未生成时使用。
+- 新增仅包含技能和 Agent 配置的角色时，先运行 `python3 install.py --check --add-role interaction-designer`，再运行 `python3 install.py --add-role interaction-designer`。遇到同名目标会停止。登记后，用普通安装或 `--role interaction-designer` 同步版本。
+- 移除角色、增删 preset 或修改其编号时，需要单独迁移安装范围。普通安装遇到锁文件和源目录范围不一致时会停止。
+- 首次接管使用 `python3 install.py --bootstrap /绝对路径/SHA256.before`。清单的每行是 64 位 SHA-256、两个空格、目标相对用户目录的路径。先备份清单中的全部目标文件，并用 `--check --bootstrap` 预检。清单仅在锁文件尚未生成时使用。
 
 ## 从标签回退
 

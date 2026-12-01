@@ -173,6 +173,20 @@ def verify_topology(lock_files, parts, role):
         raise InstallError("管理范围与锁文件不一致，请先迁移角色或快捷入口的增删")
 
 
+def plan_new_role(home, parts, lock_files):
+    originals = {}
+    changes = {}
+    for part in parts:
+        if part.key != "file":
+            raise InstallError("新增角色只能登记技能和 Agent 文件，快捷入口需单独迁移")
+        if part.path in lock_files or read(home / part.path) is not None:
+            raise InstallError(f"新增角色的目标已存在：{part.path}")
+        originals[part.path] = None
+        changes[part.path] = part.data
+        lock_files[part.path] = {"sha256": digest(part.data), "parts": {part.key: part.record()}}
+    return originals, changes
+
+
 def plan(home, parts, lock_files, manifest):
     paths = {part.path for part in parts}
     originals = {path: read(home / path) for path in paths}
@@ -256,12 +270,18 @@ def stage(path, data):
     return temp
 
 
-def write_changes(home, originals, changes):
+def write_changes(home, originals, changes, adding_role=False):
     staged = {}
     applied = []
+    created_dirs = []
+    completed = False
     try:
         for relative, data in changes.items():
-            staged[relative] = stage(home / relative, data)
+            path = home / relative
+            if adding_role and not path.parent.exists():
+                path.parent.mkdir()
+                created_dirs.append(path.parent)
+            staged[relative] = stage(path, data)
         for relative, previous in originals.items():
             if read(home / relative) != previous:
                 raise InstallError(f"安装期间目标已变化：{relative}")
@@ -269,8 +289,12 @@ def write_changes(home, originals, changes):
             path = home / relative
             if read(path) != originals[relative]:
                 raise InstallError(f"覆盖前目标已变化：{relative}")
-            os.replace(temp, path)
+            if adding_role and relative != LOCK:
+                os.link(temp, path)
+            else:
+                os.replace(temp, path)
             applied.append(relative)
+        completed = True
     except BaseException:
         for relative in reversed(applied):
             path = home / relative
@@ -289,11 +313,17 @@ def write_changes(home, originals, changes):
     finally:
         for temp in staged.values():
             temp.unlink(missing_ok=True)
+        if not completed:
+            for directory in reversed(created_dirs):
+                try:
+                    directory.rmdir()
+                except OSError:
+                    print(f"新增目录未清理，请检查：{directory}", file=sys.stderr)
 
 
 def install(args):
     home = args.home.resolve()
-    parts = load_parts(args.role, args.from_tag)
+    parts = load_parts(args.add_role or args.role, args.from_tag)
     if len({(part.path, part.key) for part in parts}) != len(parts):
         raise InstallError("管理范围重复，请检查角色或 preset 编号")
     for part in parts:
@@ -313,8 +343,13 @@ def install(args):
             if lock["schema"] != 1:
                 raise InstallError("锁文件格式版本不支持")
             files = lock["files"]
-            verify_topology(files, parts, args.role)
-        originals, changes, drift = plan(home, parts, files, args.bootstrap)
+        if args.add_role:
+            originals, changes = plan_new_role(home, parts, files)
+            drift = []
+        else:
+            if not args.bootstrap:
+                verify_topology(files, parts, args.role)
+            originals, changes, drift = plan(home, parts, files, args.bootstrap)
         if drift:
             print("发现已安装内容偏离锁文件：\n" + "\n".join(drift), file=sys.stderr)
             if not args.force:
@@ -333,7 +368,7 @@ def install(args):
             changes[LOCK] = lock_bytes
         if args.force and changes:
             backup(home, originals)
-        write_changes(home, originals, changes)
+        write_changes(home, originals, changes, adding_role=bool(args.add_role))
         print(f"已同步 {len(originals) - 1} 个目标文件，锁文件：{home / LOCK}")
         return 0
 
@@ -342,13 +377,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="只检查，不写入")
     parser.add_argument("--force", action="store_true", help="先备份，再覆盖受管内容")
-    parser.add_argument("--role", help="只安装指定角色")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--role", help="只安装指定角色")
+    selection.add_argument("--add-role", help="登记没有快捷入口的新角色")
     parser.add_argument("--from-tag", help="从本地标签安装指定角色")
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
     parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
     args = parser.parse_args()
     if args.check and args.force:
         parser.error("--check 与 --force 不能同时使用")
+    if args.add_role and (args.bootstrap or args.force or args.from_tag):
+        parser.error("--add-role 可以和 --check 搭配")
     if args.bootstrap and (args.role or args.force or args.from_tag):
         parser.error("--bootstrap 只支持全量迁移，可以和 --check 搭配")
     if args.from_tag and (not args.role or not re.fullmatch(rf"{ROLE_ID}@{SEMVER}", args.from_tag)):

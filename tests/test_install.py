@@ -103,6 +103,56 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(config.read_bytes(), changed)
         self.install("--check")
 
+    def prepare_new_role(self):
+        self.install("--bootstrap", str(self.manifest))
+        role = self.repo / "interaction-designer"
+        role.mkdir()
+        (role / "role.json").write_text(json.dumps({
+            "id": "interaction-designer", "chinese_name": "交互设计师",
+            "aliases": [], "version": "1.0.0",
+        }))
+        (role / "SKILL.md").write_bytes(
+            b'---\nname: role-interaction-designer\ndescription: Design interactions\n'
+            b'metadata:\n  version: "1.0.0"\n---\nRole skill\n'
+        )
+        (role / "agent.toml").write_bytes(
+            b'# role-version: 1.0.0\nname = "interaction_designer"\n'
+        )
+        return role
+
+    def test_registers_new_role_without_changing_existing_installation(self):
+        source = self.prepare_new_role()
+        new_skill = self.home / ".agents/skills/role-interaction-designer/SKILL.md"
+        new_agent = self.home / ".codex/agents/interaction-designer.toml"
+        lock = self.home / ".codex/agent-roles.lock.json"
+        before = lock.read_bytes()
+        options = ("--add-role", "interaction-designer")
+        self.install("--check", *options, expected=1)
+        self.assertFalse(new_skill.parent.exists())
+        self.assertFalse(new_agent.exists())
+        self.assertEqual(lock.read_bytes(), before)
+        self.install(*options)
+        self.assertEqual(new_skill.read_bytes(), (source / "SKILL.md").read_bytes())
+        self.assertEqual(new_agent.read_bytes(), (source / "agent.toml").read_bytes())
+        old_files = json.loads(before)["files"]
+        new_files = json.loads(lock.read_bytes())["files"]
+        self.assertEqual({path: new_files[path] for path in old_files}, old_files)
+        self.assertEqual(len(new_files), len(old_files) + 2)
+        self.install("--check")
+        self.install("--check", "--role", "interaction-designer")
+
+    def test_registration_refuses_to_overwrite_an_untracked_target(self):
+        self.prepare_new_role()
+        existing = self.home / ".codex/agents/interaction-designer.toml"
+        existing.write_bytes(b'a locally managed agent\n')
+        lock = self.home / ".codex/agent-roles.lock.json"
+        before = lock.read_bytes()
+        output = self.install("--add-role", "interaction-designer", expected=2)
+        self.assertIn(str(existing.relative_to(self.home)), output)
+        self.assertEqual(existing.read_bytes(), b'a locally managed agent\n')
+        self.assertEqual(lock.read_bytes(), before)
+        self.assertFalse((self.home / ".agents/skills/role-interaction-designer").exists())
+
     def test_bootstrap_rejects_changes_since_backup(self):
         config = self.home / self.config
         config.write_bytes(config.read_bytes() + b"# newer\n")
