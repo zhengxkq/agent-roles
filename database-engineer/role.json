@@ -1,6 +1,12 @@
 {
   "id": "database-engineer",
   "chinese_name": "数据库工程师（DBA）",
-  "aliases": [],
-  "version": "1.0.0"
+  "aliases": [
+    "DBA",
+    "数据库工程师",
+    "KuShu"
+  ],
+  "version": "1.1.0",
+  "display_name": "库叔",
+  "preset": 5
 }

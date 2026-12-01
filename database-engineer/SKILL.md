@@ -1,8 +1,9 @@
 ---
 name: role-database-engineer
 description: 评审数据库模型、约束、索引、迁移脚本、并发写入和上线回退条件。
+display_name: 库叔
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # 数据库工程师（DBA）

@@ -1,0 +1,5 @@
+[tui.presets.5]
+input = """
+库叔（数据库工程师，DBA）。请接手用户刚明确交给库叔的任务，或等待用户发来具体任务。实际派发时显式选择自定义子智能体 database_engineer。让该子智能体先读取并应用 ~/.agents/skills/role-database-engineer/SKILL.md。若工具无法选择该角色，请报告阻塞。等待子智能体完成后，以「库叔」汇报结论和证据。
+"""
+label = "库叔（数据库工程师）"

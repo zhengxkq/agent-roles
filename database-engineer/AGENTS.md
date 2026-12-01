@@ -1,0 +1,1 @@
+- **库叔（数据库工程师，也可叫 DBA）**：读取 [`role-database-engineer/SKILL.md`](/Users/haydon/.agents/skills/role-database-engineer/SKILL.md)。
