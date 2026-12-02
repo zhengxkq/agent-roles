@@ -5,6 +5,7 @@
 | 源文件 | 安装位置 |
 | --- | --- |
 | `<角色>/SKILL.md` | `~/.agents/skills/role-<角色>/SKILL.md` |
+| `<角色>/scripts/*.py` | 按 `role.json` 的 `scripts` 清单安装到技能目录下的 `scripts/` |
 | `<角色>/agent.toml` | `~/.codex/agents/<角色>.toml` |
 | `AGENTS.fragment.md`、`<角色>/AGENTS.md` | `~/.codex/AGENTS.md` 内各自标记圈定的通用说明和角色条目 |
 | `<角色>/role.json` | 仓库内的角色信息，包含 ID、中文职位、别名、版本，以及已有的显示名和全局角色条目开关 |

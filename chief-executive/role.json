@@ -6,7 +6,10 @@
     "首席执行官",
     "DaCheng"
   ],
-  "version": "2.5.0",
+  "version": "2.7.0",
   "display_name": "大成",
-  "global_rule": true
+  "global_rule": true,
+  "scripts": [
+    "kanban.py"
+  ]
 }

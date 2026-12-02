@@ -75,6 +75,36 @@ class InstallationTest(unittest.TestCase):
         self.assertEqual(set(records), {self.skill, self.agent, self.rules, self.config})
         self.assertEqual(records[self.config]["sha256"], hashlib.sha256((self.home / self.config).read_bytes()).hexdigest())
 
+    def test_upgrade_installs_role_script_and_leaves_external_rules_unchanged(self):
+        self.install("--bootstrap", str(self.manifest))
+        source = self.repo / "product-manager"
+        metadata = source / "role.json"
+        role = json.loads(metadata.read_text())
+        role["scripts"] = ["kanban.py"]
+        metadata.write_text(json.dumps(role))
+        script = source / "scripts/kanban.py"
+        script.parent.mkdir()
+        script.write_text('print("board")\n')
+        live_script = (self.home / self.skill).parent / "scripts/kanban.py"
+        rules = self.home / self.rules
+        changed_rules = rules.read_bytes() + b"# external rule\n"
+        rules.write_bytes(changed_rules)
+        scope = ("--role", "product-manager")
+        self.install("--check", *scope, expected=1)
+        self.assertFalse(live_script.parent.exists())
+        self.install(*scope)
+        self.assertEqual(live_script.read_bytes(), script.read_bytes())
+        self.assertEqual(rules.read_bytes(), changed_rules)
+        self.install("--check", *scope)
+        self.install("--check", expected=2)
+        role.pop("scripts")
+        metadata.write_text(json.dumps(role))
+        self.install("--check", *scope, expected=1)
+        self.assertTrue(live_script.exists())
+        self.install(*scope)
+        self.assertFalse(live_script.exists())
+        self.assertEqual(rules.read_bytes(), changed_rules)
+
     def test_stops_on_managed_drift_and_backs_up_before_force(self):
         self.install("--bootstrap", str(self.manifest))
         config = self.home / self.config
