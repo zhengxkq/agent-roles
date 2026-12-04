@@ -96,6 +96,8 @@ def manage(directory, args):
             if args.action == "register":
                 item = dict(session_id=args.session, role=args.role, work_package=args.work_package,
                             next_role=args.next_role)
+                if args.next_thread:
+                    item["next_thread"] = args.next_thread
                 if args.session in threads and threads[args.session] != item:
                     raise ValueError("对话已有不同登记，请先移除")
                 threads[args.session] = item
@@ -120,6 +122,8 @@ def manage(directory, args):
         row = next((row for row in rows if row["id"] == args.event_id), None)
         if row is None or row["status"] == "new":
             raise ValueError("记录不存在或尚未领取")
+        if args.next_thread and row.get("next_thread") not in (None, args.next_thread):
+            raise ValueError("实际去向与登记的下一棒对话不同")
         if row["status"] == "done":
             if row["disposition"] != (args.next_thread or args.no_dispatch):
                 raise ValueError("已完成记录的去向不同")
@@ -137,6 +141,7 @@ def main():
     register = modes.add_parser("register", help="登记对话、角色、工作包和下一角色")
     for name in ("session", "role", "work_package", "next_role"):
         register.add_argument(name)
+    register.add_argument("--next-thread", help="下一棒的实际对话 ID")
     modes.add_parser("remove", help="移除对话登记").add_argument("session")
     modes.add_parser("claim", help="领取尚未处理的轮次")
     modes.add_parser("claimed", help="查看已领取、尚未确认的轮次")

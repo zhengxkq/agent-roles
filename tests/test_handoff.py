@@ -57,6 +57,20 @@ class HandoffTest(unittest.TestCase):
     def register(self):
         self.run_cli("register", "sample", "backend-engineer", "WP-01", "qa-engineer")
 
+    def test_parallel_routes_keep_the_assigned_recipient(self):
+        for source, target in (("a", "qa-one"), ("b", "qa-two")):
+            self.run_cli("register", source, "backend-engineer", source, "qa-engineer",
+                         "--next-thread", target)
+            self.stop(session=source)
+        rows = json.loads(self.run_cli("claim"))
+        self.assertEqual([row["next_thread"] for row in rows], ["qa-one", "qa-two"])
+        wrong = subprocess.run([sys.executable, str(SCRIPT), "--state-dir", str(self.state),
+                                "done", rows[0]["id"], "--next-thread", "qa-two"],
+                               capture_output=True)
+        self.assertEqual(wrong.returncode, 2)
+        for row in rows:
+            self.run_cli("done", row["id"], "--next-thread", row["next_thread"])
+
     def test_unregistered_does_not_write(self):
         self.assertEqual(self.stop(), "")
         self.assertFalse(self.state.exists())
