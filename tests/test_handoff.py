@@ -78,6 +78,50 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(self.stop(session="someone-else"), "")
         self.assertFalse((self.state / "inbox.jsonl").exists())
 
+    def write_send(self, call, target, prompt, *, receipt_target=None, failed=False,
+                   at="2026-12-05T09:20:00Z"):
+        path = self.state.parent / "sender.jsonl"
+        with path.open("a") as f:
+            if f.tell() == 0:
+                print(json.dumps({"type": "session_meta", "payload": {"id": "chief"}}), file=f)
+            item = dict(id=call, type="McpToolCall", server="codex_app", tool="send_message_to_thread",
+                        arguments=dict(threadId=target, prompt=prompt), status="completed",
+                        result=dict(isError=failed, content=[
+                            dict(type="text", text=json.dumps(dict(threadId=receipt_target or target)))]))
+            event = dict(type="item_completed", thread_id="chief", item=item)
+            print(json.dumps(dict(type="event_msg", timestamp=at, payload=event)), file=f)
+
+    def audit(self, expected_code=0, as_of="2026-12-05T17:30:00+08:00"):
+        p = subprocess.run([sys.executable, str(SCRIPT), "--state-dir", str(self.state),
+                            "audit-send", str(self.state.parent / "sender.jsonl"), "--to", "ops",
+                            "--task", "派造账号", "--quote", "请造一个账号", "--as-of", as_of],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, expected_code, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_verify_actual_send_to_each_recipient(self):
+        self.write_send("qa", "qa", "请造一个账号")
+        self.write_send("notice", "ops", "复测对话已建")
+        self.write_send("bad", "ops", "请造一个账号", failed=True)
+        self.write_send("wrong", "ops", "请造一个账号", receipt_target="qa")
+        self.write_send("yesterday", "ops", "请造一个账号", at="2026-12-04T09:00:00Z")
+        self.write_send("later", "ops", "请造一个账号", at="2026-12-05T09:34:00Z")
+        self.assertEqual(self.audit(1)["receipts"], [])
+        later = self.audit(as_of="2026-12-05T17:35:00+08:00")
+        self.assertEqual([r["call_id"] for r in later["receipts"]], ["later"])
+        checks = (self.state / "action-checks.jsonl").read_text()
+        self.assertEqual([json.loads(l)["status"] for l in checks.splitlines()], ["unverified", "matched"])
+        self.assertNotIn("请造一个账号", checks)
+        self.assertFalse((self.state / "inbox.jsonl").exists())
+
+    def test_duplicate_call_is_one_send_and_partial_tail_is_ignored(self):
+        for _ in range(2):
+            self.write_send("one", "ops", "请造一个账号")
+        with (self.state.parent / "sender.jsonl").open("a") as f:
+            f.write('{"type":"item_completed","tool":"send_message_to_thread"')
+        matches = self.audit()["receipts"]
+        self.assertEqual([(r["call_id"], r["line"]) for r in matches], [("one", 2)])
+
     def test_registered_records_one_truncated_message(self):
         self.register()
         self.assertEqual(self.stop(), "")
