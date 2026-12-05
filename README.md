@@ -80,6 +80,8 @@ python3 install.py --role product-manager
 
 大成在角色开始执行前用 `register <对话ID> <角色ID> <工作包> <下一角色ID>` 登记。Hook 按会话和轮次去重，摘要取最后回复的前 1,000 字。普通未登记对话和通常的 `codex exec` 会话不写入。用 `claim` 领取新记录，用 `claimed` 看领取后尚未确认的记录，核实下一棒实际派发后用 `done <记录ID> --next-thread <对话ID>` 确认。非交付轮次用 `--no-dispatch <理由>` 确认。所有这些子命令都通过部署脚本执行。
 
+长于 1,000 字符的交接在 `full/` 单独存全文。`claim` 和 `claimed` 标出 `truncated` 及相对交接目录的 `full_text_ref`。运行 `read-full <记录ID>` 取得全文和文末回执，逐条核完后在原 `done` 命令加 `--read-receipt <回执>`。短消息用原命令即可。旧摘要恰有 1,000 字符时显示 `truncated: null`，可通过 `read-full <记录ID> --transcript <原会话jsonl>` 按发送对话、轮次及原摘要恢复；存档损坏时用同一入口核对原文。
+
 收件箱留在本机，持久化状态为 `new`、`claimed`、`done`。已领取的轮次需要核对实际派发记录后再恢复。Hook 遇到锁超时或本地写入故障会让原对话继续，使用大成技能里约定的 `wait_threads` 回退。
 
 ## 从标签回退

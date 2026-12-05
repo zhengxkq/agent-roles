@@ -39,19 +39,19 @@ class HandoffTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.state = Path(directory.name) / "state"
 
-    def run_cli(self, *args, payload=None):
+    def run_cli(self, *args, payload=None, code=0):
         p = subprocess.run(
             [sys.executable, "-B", str(SCRIPT), "--state-dir", str(self.state), *args],
             input=json.dumps(payload) if payload is not None else None,
             capture_output=True, text=True,
         )
-        self.assertEqual(p.returncode, 0, p.stderr)
-        return p.stdout
+        self.assertEqual(p.returncode, code, p.stderr)
+        return p.stdout if code == 0 else p.stderr
 
-    def stop(self, index=1, session="sample"):
+    def stop(self, index=1, session="sample", message="完成"):
         return self.run_cli("stop", payload={
             "hook_event_name": "Stop", "session_id": session, "turn_id": f"turn-{index}",
-            "last_assistant_message": "完" * 1100,
+            "last_assistant_message": message,
         })
 
     def register(self):
@@ -124,7 +124,7 @@ class HandoffTest(unittest.TestCase):
 
     def test_registered_records_one_truncated_message(self):
         self.register()
-        self.assertEqual(self.stop(), "")
+        self.assertEqual(self.stop(message="完" * 1100), "")
         inbox = self.state / "inbox.jsonl"
         self.assertEqual(len(inbox.read_text().splitlines()), 1)
         row = json.loads(inbox.read_text())
@@ -132,6 +132,59 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(row["summary"], "完" * 1000)
         self.assertEqual((row["session_id"], row["role"], row["work_package"]),
                          ("sample", "backend-engineer", "WP-01"))
+
+    def test_full_text_receipt_is_bound_to_one_event(self):
+        self.register()
+        text = "文" * 1000 + "\r\n要交给下一棒的完整内容🤖"
+        self.stop(message=text)
+        self.stop(index=2, message=text)
+        self.stop(index=3, message="文" * 1000)
+        rows = json.loads(self.run_cli("claim"))
+        self.assertEqual([r["truncated"] for r in rows], [True, True, False])
+        first, second, short = [r["id"] for r in rows]
+        path = self.state / rows[0]["full_text_ref"]
+        self.assertEqual(path.read_bytes(), text.encode())
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertIn("read-full", self.run_cli("done", first, "--no-dispatch", "已核", code=2))
+        first_read = json.loads(self.run_cli("read-full", first))
+        self.assertEqual(first_read["full_text"], text)
+        self.run_cli("done", first, "--read-receipt", first_read["read_receipt"], "--next-thread", "qa")
+        self.run_cli("read-full", second)
+        self.run_cli("done", second, "--read-receipt", first_read["read_receipt"], "--no-dispatch", "已核", code=2)
+        self.run_cli("done", short, "--no-dispatch", "已核")
+
+    def test_damaged_full_text_does_not_unlock_done(self):
+        self.register()
+        self.stop(message="完" * 1001)
+        row, = json.loads(self.run_cli("claim"))
+        (self.state / row["full_text_ref"]).write_text("损坏")
+        self.assertIn("校验失败", self.run_cli("read-full", row["id"], code=2))
+        self.run_cli("done", row["id"], "--next-thread", "qa", code=2)
+        self.assertNotIn("full_read_at", json.loads(self.run_cli("claimed"))[0])
+
+    def test_old_preview_recovered_only_from_matching_session_turn_and_summary(self):
+        self.register()
+        text = "同" * 1000 + "第二项完整要点"
+        legacy = dict(id="sample:t", session_id="sample", turn_id="t", summary=text[:1000], status="new")
+        (self.state / "inbox.jsonl").write_text(json.dumps(legacy) + "\n")
+        row, = json.loads(self.run_cli("claim"))
+        self.assertIsNone(row["truncated"])
+        self.run_cli("done", row["id"], "--no-dispatch", "收", code=2)
+        self.run_cli("read-full", row["id"], code=2)
+        source = self.state.parent / "rollout.jsonl"
+        def transcript(session, turn, body):
+            records = [dict(type="session_meta", payload=dict(id=session)),
+                       dict(type="event_msg", payload=dict(type="task_complete", turn_id=turn,
+                                                           last_agent_message=body))]
+            source.write_text("".join(json.dumps(r) + "\n" for r in records))
+        args = ("read-full", row["id"], "--transcript", str(source))
+        for session, turn, body in [("other", "t", text), ("sample", "other", text), ("sample", "t", "错")]:
+            transcript(session, turn, body)
+            self.run_cli(*args, code=2)
+        transcript("sample", "t", text)
+        result = json.loads(self.run_cli(*args))
+        self.assertEqual(result["full_text"], text)
+        self.run_cli("done", row["id"], "--read-receipt", result["read_receipt"], "--no-dispatch", "已核")
 
     def test_duplicate_stop_is_never_claimed_twice(self):
         self.register()
