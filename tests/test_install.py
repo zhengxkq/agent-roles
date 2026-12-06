@@ -105,6 +105,41 @@ class InstallationTest(unittest.TestCase):
         self.assertFalse(live_script.exists())
         self.assertEqual(rules.read_bytes(), changed_rules)
 
+    def test_upgrade_installs_and_removes_role_reference(self):
+        self.install("--bootstrap", str(self.manifest))
+        source = self.repo / "product-manager"
+        metadata = source / "role.json"
+        role = json.loads(metadata.read_text())
+        role["references"] = ["checklist.md"]
+        metadata.write_text(json.dumps(role))
+        reference = source / "references/checklist.md"
+        reference.parent.mkdir()
+        reference.write_text("# 清单\n")
+        live_reference = (self.home / self.skill).parent / "references/checklist.md"
+        scope = ("--role", "product-manager")
+        self.install("--check", *scope, expected=1)
+        self.assertFalse(live_reference.parent.exists())
+        self.install(*scope)
+        self.assertEqual(live_reference.read_bytes(), reference.read_bytes())
+        lock = json.loads((self.home / ".codex/agent-roles.lock.json").read_text())
+        self.assertIn(".agents/skills/role-product-manager/references/checklist.md", lock["files"])
+        self.install("--check", *scope)
+        role.pop("references")
+        metadata.write_text(json.dumps(role))
+        self.install("--check", *scope, expected=1)
+        self.install(*scope)
+        self.assertFalse(live_reference.exists())
+
+    def test_rejects_reference_names_outside_references_directory(self):
+        self.install("--bootstrap", str(self.manifest))
+        metadata = self.repo / "product-manager/role.json"
+        role = json.loads(metadata.read_text())
+        for name in ("../SKILL.md", "notes.txt", "sub/notes.md"):
+            role["references"] = [name]
+            metadata.write_text(json.dumps(role))
+            output = self.install("--check", "--role", "product-manager", expected=2)
+            self.assertIn("references", output)
+
     def test_stops_on_managed_drift_and_backs_up_before_force(self):
         self.install("--bootstrap", str(self.manifest))
         config = self.home / self.config

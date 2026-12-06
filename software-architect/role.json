@@ -5,7 +5,12 @@
     "架构师",
     "DaZhuang"
   ],
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "references": [
+    "module-design.md",
+    "interface-contracts.md",
+    "decision-records.md"
+  ],
   "display_name": "大壮",
   "global_rule": true
 }

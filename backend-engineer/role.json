@@ -5,7 +5,10 @@
     "后端",
     "ShiTou"
   ],
-  "version": "1.3.0",
+  "version": "1.4.0",
+  "references": [
+    "python-backend.md"
+  ],
   "display_name": "石头",
   "global_rule": true
 }

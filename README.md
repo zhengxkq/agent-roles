@@ -6,6 +6,7 @@
 | --- | --- |
 | `<角色>/SKILL.md` | `~/.agents/skills/role-<角色>/SKILL.md` |
 | `<角色>/scripts/*.py` | 按 `role.json` 的 `scripts` 清单安装到技能目录下的 `scripts/` |
+| `<角色>/references/*.md` | 按 `role.json` 的 `references` 清单安装到技能目录下的 `references/`，供角色按任务读取 |
 | `<角色>/agent.toml` | `~/.codex/agents/<角色>.toml` |
 | `AGENTS.fragment.md`、`<角色>/AGENTS.md` | `~/.codex/AGENTS.md` 内各自标记圈定的通用说明和角色条目 |
 | `<角色>/role.json` | 仓库内的角色信息，包含 ID、中文职位、别名、版本，以及已有的显示名和全局角色条目开关 |
@@ -13,6 +14,10 @@
 直接用昵称或职位交代任务，例如「库叔，评审这次数据库迁移」。小满负责需求、业务规则、产品整体流程与信息架构、原型验证和验收交接。小桥（`interaction-designer`）负责具体操作、控件状态和反馈的专项设计。大成负责跨角色总控和最终验收，研发负责人负责工程实施与集成。
 
 阿程（研发负责人）、石头（后端工程师）、小鹿（前端工程师）、老严（独立代码评审员）、小准（测试工程师）、阿稳（发布与运维工程师）也可直接按昵称调用。小圆的原角色定义仍可查阅本地标签 `product-designer@1.2.0`。
+
+## 专业参考
+
+大壮、石头、小鹿和老严的 `references/` 存放实现与评审规范，在 `SKILL.md` 的「专业参考」一节写明什么任务读哪份。老严直接读取实现方使用的同一份规范，不另存副本。新增或改名参考文件时，同步修改 `role.json` 的 `references` 和引用它的 `SKILL.md`；`tests/test_role_references.py` 检查清单、文件和引用路径三者一致。部分内容改写自开源技能，来源、锁定提交和许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
 ## 研发工作流对照测试
 

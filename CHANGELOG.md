@@ -1,5 +1,9 @@
 # 变更记录
 
+## 2026-12-06 研发角色接入专业参考
+
+大壮 1.2.0、石头 1.4.0、小鹿 1.3.0、老严 1.4.0。四个角色新增「专业参考」，按任务读取 `references/` 下的中文规范：大壮读模块设计与架构体检、接口与契约、决策记录；石头读 Python 后端规范；小鹿读 React 前端规范与界面质量检查；老严读评审质量标准与代码简化，并对照实现方的同一份规范评审。规范改写自 vercel-labs/agent-skills、mattpocock/skills、addyosmani/agent-skills、wshobson/agents 的锁定提交，删去只适用于 Next.js 的规则、会直接改仓库的步骤和 Claude 专用调用，来源与许可见 `THIRD_PARTY_NOTICES.md`。安装脚本支持在 `role.json` 中用 `references` 登记 Markdown 参考文件，与 `scripts` 一样随角色安装、更新和移除；新增 `tests/test_role_references.py` 检查清单、文件和引用路径一致。
+
 ## 2026-12-06 模型由用户管理
 
 大成 2.21.0。去掉角色技能里固定编码与复核模型、派单前核验模型、模型不符即叫停和否定复核结论的要求。模型由用户管理，派单不以模型为门槛；新开对话按用户当时的默认口径指定模型，向既有对话发消息仍不带 `model` / `thinking`。

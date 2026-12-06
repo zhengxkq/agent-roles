@@ -27,7 +27,10 @@ HANDOFF_SCRIPT = ".codex/role-handoff/handoff.py"
 HANDOFF_MANIFEST = ".codex/role-handoff/install.json"
 SEMVER = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 ROLE_ID = r"[a-z]+(?:-[a-z]+)+"
-ROLE_SCRIPT = re.compile(rf"\.agents/skills/role-{ROLE_ID}/scripts/[a-zA-Z0-9_-]+\.py")
+ROLE_ASSET = re.compile(
+    rf"\.agents/skills/role-{ROLE_ID}/(?:scripts/[a-zA-Z0-9_-]+\.py|references/[a-zA-Z0-9_-]+\.md)"
+)
+ASSET_KINDS = (("scripts", r"[a-zA-Z0-9_-]+\.py", "Python"), ("references", r"[a-zA-Z0-9_-]+\.md", "Markdown"))
 
 
 class InstallError(Exception):
@@ -97,14 +100,15 @@ def load_role(role, tag):
         Part(f".agents/skills/role-{role}/SKILL.md", "file", skill, version, role),
         Part(f".codex/agents/{role}.toml", "file", agent, version, role),
     ]
-    scripts = meta.get("scripts", [])
-    if not isinstance(scripts, list) or any(
-        not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+\.py", name) for name in scripts
-    ):
-        raise InstallError(f"{role} 的 scripts 须列出 scripts/ 内的 Python 文件名")
-    for name in scripts:
-        script = source(f"{role}/scripts/{name}", tag)
-        parts.append(Part(f".agents/skills/role-{role}/scripts/{name}", "file", script, version, role))
+    for kind, pattern, label in ASSET_KINDS:
+        names = meta.get(kind, [])
+        if not isinstance(names, list) or any(
+            not isinstance(name, str) or not re.fullmatch(pattern, name) for name in names
+        ):
+            raise InstallError(f"{role} 的 {kind} 须列出 {kind}/ 内的 {label} 文件名")
+        for name in names:
+            asset = source(f"{role}/{kind}/{name}", tag)
+            parts.append(Part(f".agents/skills/role-{role}/{kind}/{name}", "file", asset, version, role))
     # Historical tags used the preset field to declare a global role rule.
     if meta.get("global_rule") or "preset" in meta:
         entries = source(f"{role}/AGENTS.md", tag)
@@ -194,11 +198,11 @@ def verify_topology(lock_files, parts, role):
 def plan_role_update(home, parts, lock_files, role):
     installed = installed_parts(lock_files, role)
     desired = {(part.path, part.key) for part in parts}
-    script_changes = {
+    asset_changes = {
         (path, key) for path, key in installed ^ desired
-        if key == "file" and ROLE_SCRIPT.fullmatch(path)
+        if key == "file" and ROLE_ASSET.fullmatch(path)
     }
-    if (installed ^ desired) - script_changes:
+    if (installed ^ desired) - asset_changes:
         raise InstallError("管理范围与锁文件不一致，请先迁移角色或快捷入口的增删")
     retained = [part for part in parts if (part.path, part.key) in installed]
     shared_hashes = {path: lock_files[path]["sha256"] for path in (RULES, CONFIG) if path in lock_files}
@@ -210,21 +214,21 @@ def plan_role_update(home, parts, lock_files, role):
                 lock_files[path]["sha256"] = previous
                 print(f"{path} 存在本次角色更新之外的变化，保留文件和原锁记录", file=sys.stderr)
     by_path = {part.path: part for part in parts}
-    for path, key in sorted(script_changes):
+    for path, key in sorted(asset_changes):
         parent = (home / path).parent
         if parent != parent.resolve():
             raise InstallError(f"目标父目录含符号链接：{parent}")
         previous = originals[path] = read(home / path)
         if path in by_path:
             if previous is not None:
-                raise InstallError(f"新增脚本目标已存在：{path}")
+                raise InstallError(f"新增技能附件目标已存在：{path}")
             part = by_path[path]
             changes[path] = part.data
             lock_files[path] = {"sha256": digest(part.data), "parts": {key: part.record()}}
         else:
             expected = lock_files[path]["sha256"]
             if digest(previous) != expected:
-                raise InstallError(f"待移除脚本已偏离锁文件：{path}")
+                raise InstallError(f"待移除技能附件已偏离锁文件：{path}")
             changes[path] = None
             del lock_files[path]
     return originals, changes, drift
@@ -407,7 +411,7 @@ def write_changes(home, originals, changes, adding_role=False):
     try:
         for relative, data in changes.items():
             path = home / relative
-            if data is not None and (adding_role or ROLE_SCRIPT.fullmatch(relative)) and not path.parent.exists():
+            if data is not None and (adding_role or ROLE_ASSET.fullmatch(relative)) and not path.parent.exists():
                 path.parent.mkdir()
                 created_dirs.append(path.parent)
             staged[relative] = stage(path, data) if data is not None else None
@@ -420,7 +424,7 @@ def write_changes(home, originals, changes, adding_role=False):
                 raise InstallError(f"覆盖前目标已变化：{relative}")
             if temp is None:
                 path.unlink()
-            elif originals[relative] is None and (adding_role or ROLE_SCRIPT.fullmatch(relative)):
+            elif originals[relative] is None and (adding_role or ROLE_ASSET.fullmatch(relative)):
                 os.link(temp, path)
             else:
                 os.replace(temp, path)

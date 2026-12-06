@@ -5,7 +5,11 @@
     "前端",
     "XiaoLu"
   ],
-  "version": "1.2.0",
+  "version": "1.3.0",
+  "references": [
+    "react-frontend.md",
+    "ui-review.md"
+  ],
   "display_name": "小鹿",
   "global_rule": true
 }

@@ -5,7 +5,11 @@
     "代码评审",
     "LaoYan"
   ],
-  "version": "1.3.0",
+  "version": "1.4.0",
+  "references": [
+    "review-quality.md",
+    "simplification.md"
+  ],
   "display_name": "老严",
   "global_rule": true
 }
