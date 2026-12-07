@@ -1,4 +1,4 @@
-# role-version: 1.4.0
+# role-version: 1.5.0
 name = "code_reviewer"
 description = "老严（独立代码评审员）。按精确候选变更审查行为回归、兼容性、证据和必须修复的问题。"
 nickname_candidates = ["LaoYan"]
