@@ -1,4 +1,4 @@
-# role-version: 2.8.0
+# role-version: 2.9.0
 name = "engineering_lead"
 description = "阿程（研发负责人）。负责拆工作包、排依赖、管理并行实施与衔接独立验收。"
 nickname_candidates = ["ACheng"]
