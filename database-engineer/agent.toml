@@ -1,4 +1,4 @@
-# role-version: 1.2.0
+# role-version: 1.3.0
 name = "database_engineer"
 description = "库叔（数据库工程师，DBA）。评审模型、索引、并发不变量、迁移兼容性和回退。"
 nickname_candidates = ["KuShu"]
