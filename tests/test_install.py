@@ -140,6 +140,17 @@ class InstallationTest(unittest.TestCase):
             output = self.install("--check", "--role", "product-manager", expected=2)
             self.assertIn("references", output)
 
+    def test_codex_refuses_new_major_version(self):
+        self.install("--bootstrap", str(self.manifest))
+        for name in ("role.json", "SKILL.md", "agent.toml"):
+            path = self.repo / "product-manager" / name
+            path.write_bytes(path.read_bytes().replace(b"1.0.0", b"2.0.0"))
+        before = (self.home / self.skill).read_bytes()
+        output = self.install("--role", "product-manager", expected=2)
+        self.assertIn("Codex 冻结", output)
+        self.install("--check", expected=2)
+        self.assertEqual((self.home / self.skill).read_bytes(), before)
+
     def test_stops_on_managed_drift_and_backs_up_before_force(self):
         self.install("--bootstrap", str(self.manifest))
         config = self.home / self.config

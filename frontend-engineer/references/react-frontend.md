@@ -46,7 +46,7 @@
 1. 按业务规则覆盖加载、空、错误、无权限、成功和提交冲突状态。错误提示写清下一步怎么做。
 2. 颜色、间距、字号、圆角、阴影用设计系统的变量，不写任意像素值和硬编码色值。
 3. 避免常见的“AI 默认风格”：满屏紫色渐变、千篇一律的大圆角卡片网格、过大的留白、层层叠加的阴影。以项目现有页面为准。
-4. 可访问性、表单、焦点和文案按 `~/.agents/skills/role-frontend-engineer/references/ui-review.md` 自查。
+4. 可访问性、表单、焦点和文案按 `~/.claude/skills/role-frontend-engineer/references/ui-review.md` 自查。
 
 ## 验证
 

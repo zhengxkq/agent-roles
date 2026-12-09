@@ -5,10 +5,15 @@
     "研发",
     "ACheng"
   ],
-  "version": "2.10.0",
+  "version": "3.0.0",
   "scripts": [
-    "ruling_check.py"
+    "ruling_check.py",
+    "card_check.py",
+    "inherit_check.py"
   ],
   "display_name": "阿程",
-  "global_rule": true
+  "global_rule": true,
+  "references": [
+    "task-card.md"
+  ]
 }

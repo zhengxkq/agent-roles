@@ -12,7 +12,7 @@
 4. 用指数退避加随机抖动，同时限制次数和总时长。每次重试记日志，重试率异常要能被看到。
 5. 每个网络调用都显式设超时，不依赖库的默认值。
 6. 非关键读路径可以降级为缓存或默认值；关键写路径不能静默降级。
-7. 有副作用的调用要重试，必须先保证幂等，做法见 `~/.agents/skills/role-software-architect/references/interface-contracts.md` 的“幂等键与重试”。
+7. 有副作用的调用要重试，必须先保证幂等，做法见 `~/.claude/skills/role-software-architect/references/interface-contracts.md` 的“幂等键与重试”。
 
 ## 配置与结构
 

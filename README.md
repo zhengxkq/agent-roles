@@ -2,6 +2,17 @@
 
 每个角色有一个以 ID 命名的目录。修改本仓库里的源文件，再安装到本机。
 
+**两个安装目标。** 从 2026-12-09 的大版本起，角色只装到 Claude Code（`python3 install.py --target claude`），在 Orca 里跑；Codex 冻结在之前的版本，`install.py` 默认的 Codex 目标遇到新大版本会拒绝。Codex 要回装旧版用 `--from-tag`。
+
+| 源文件 | Claude 安装位置 |
+| --- | --- |
+| `<角色>/SKILL.md`、`scripts/`、`references/` | `~/.claude/skills/role-<角色>/` 下同名文件 |
+| `CLAUDE.fragment.md` 和各角色 `role.json` 的名字 | `~/.claude/CLAUDE.md` 内 `agent-roles:claude` 标记之间的角色列表 |
+
+`--target claude` 每次同步全部角色，锁文件是 `~/.claude/agent-roles.lock.json`，写入前把原文件备份到 `~/.claude/agent-roles-backups/`。`--check` 只读，退出码含义与 Codex 目标相同；标记外的个人偏好保持不动。回退：用 `git checkout <旧标签> -- <角色目录>` 恢复源文件再安装，或删掉 `~/.claude/skills/role-*` 和 `CLAUDE.md` 里的受管段落。
+
+下表是 Codex 目标（旧版）：
+
 | 源文件 | 安装位置 |
 | --- | --- |
 | `<角色>/SKILL.md` | `~/.agents/skills/role-<角色>/SKILL.md` |
@@ -17,7 +28,7 @@
 
 ## 专业参考
 
-大壮、石头、小鹿和老严的 `references/` 存放实现与评审规范，在 `SKILL.md` 的「专业参考」一节写明什么任务读哪份。老严直接读取实现方使用的同一份规范，不另存副本。新增或改名参考文件时，同步修改 `role.json` 的 `references` 和引用它的 `SKILL.md`；`tests/test_role_references.py` 检查清单、文件和引用路径三者一致。部分内容改写自开源技能，来源、锁定提交和许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+阿程的 `references/task-card.md` 是任务卡格式和四项对账，所有角色共用。大壮、石头、小鹿和老严的 `references/` 存放实现与评审规范，在 `SKILL.md` 的「专业参考」一节写明什么任务读哪份。老严直接读取实现方使用的同一份规范，不另存副本。新增或改名参考文件时，同步修改 `role.json` 的 `references` 和引用它的 `SKILL.md`；`tests/test_role_references.py` 检查清单、文件和引用路径三者一致。部分内容改写自开源技能，来源、锁定提交和许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
 ## 研发工作流对照测试
 
@@ -49,9 +60,9 @@
 ```sh
 cd ~/project/agent-roles
 python3 -m unittest discover -s tests
-python3 install.py --check --role product-manager
-python3 install.py --role product-manager
-python3 install.py --check --role product-manager
+python3 install.py --target claude --check
+python3 install.py --target claude
+python3 install.py --target claude --check
 git add product-manager CHANGELOG.md
 git diff --cached
 git commit -m "发布 product-manager 1.0.1"

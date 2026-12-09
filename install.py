@@ -25,6 +25,9 @@ LOCK = ".codex/agent-roles.lock.json"
 HOOKS = ".codex/hooks.json"
 HANDOFF_SCRIPT = ".codex/role-handoff/handoff.py"
 HANDOFF_MANIFEST = ".codex/role-handoff/install.json"
+CLAUDE_RULES = ".claude/CLAUDE.md"
+CLAUDE_LOCK = ".claude/agent-roles.lock.json"
+CLAUDE_MARKERS = (b"<!-- agent-roles:claude:begin -->\n", b"<!-- agent-roles:claude:end -->\n")
 SEMVER = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 ROLE_ID = r"[a-z]+(?:-[a-z]+)+"
 ROLE_ASSET = re.compile(
@@ -132,6 +135,22 @@ def load_parts(role, tag):
     for path in sorted(REPO.glob("*/role.json")):
         parts.extend(load_role(path.parent.name, None))
     return parts
+
+
+def major(version):
+    return int(version.split(".", 1)[0])
+
+
+def refuse_codex_major(parts, lock_files):
+    for part in parts:
+        if part.key != "file" or not part.path.endswith("/SKILL.md"):
+            continue
+        record = lock_files.get(part.path, {}).get("parts", {}).get("file")
+        if record and major(part.version) > major(record["version"]):
+            raise InstallError(
+                f"Codex 冻结在旧大版本：{part.role} 源版本 {part.version}，已装 {record['version']}。"
+                f"新大版本只装 Claude（--target claude）；Codex 回装旧版用 --from-tag {part.role}@<旧版本>"
+            )
 
 
 def read(path):
@@ -479,6 +498,8 @@ def install(args):
             if lock["schema"] != 1:
                 raise InstallError("锁文件格式版本不支持")
             files = lock["files"]
+        if not args.from_tag and not args.bootstrap:
+            refuse_codex_major(parts, files)
         if args.add_role:
             originals, changes = plan_new_role(home, parts, files)
             drift = []
@@ -597,10 +618,149 @@ def append_handoff_hook(before, group):
     return new.encode()
 
 
+def claude_targets():
+    files = {}
+    roles = []
+    for path in sorted(REPO.glob("*/role.json")):
+        role = path.parent.name
+        meta = json.loads(path.read_bytes())
+        roles.append(meta)
+        for part in load_role(role, None):
+            if part.path.startswith(".agents/skills/"):
+                relative = ".claude/skills/" + part.path[len(".agents/skills/"):]
+                files[relative] = {"data": part.data, "version": part.version, "role": role}
+    lines = [(REPO / "CLAUDE.fragment.md").read_text().rstrip("\n"), ""]
+    for meta in roles:
+        names = [meta["chinese_name"]]
+        for alias in meta.get("aliases", []):
+            inside = "（" in meta["chinese_name"] and alias in meta["chinese_name"]
+            if alias not in names and not inside and not re.fullmatch(r"[A-Z][a-z]*(?:[A-Z][a-z]+)+", alias):
+                names.append(alias)
+        names = "、".join(names)
+        lines.append(f"- **{meta.get('display_name', meta['id'])}**（{names}）：`role-{meta['id']}`")
+    block = ("\n".join(lines) + "\n").encode()
+    if b"agent-roles:" in block:
+        raise InstallError("CLAUDE.fragment.md 不能包含管理标记")
+    return files, block
+
+
+def claude_rules_slice(data):
+    begin, end = CLAUDE_MARKERS
+    if data is None or (data.count(begin), data.count(end)) == (0, 0):
+        return None
+    if data.count(begin) != 1 or data.count(end) != 1 or data.index(begin) > data.index(end):
+        raise InstallError(f"{CLAUDE_RULES} 的管理标记缺失、重复或顺序异常")
+    start = data.index(begin)
+    stop = data.index(end) + len(end)
+    return start, stop, data[start + len(begin):data.index(end)]
+
+
+def install_claude(args):
+    home = args.home.resolve()
+    files, block = claude_targets()
+    (home / ".claude").mkdir(exist_ok=True)
+    with installation_lock(home / ".claude", args.check):
+        old_lock = read(home / CLAUDE_LOCK)
+        lock = json.loads(old_lock) if old_lock else {"schema": 1, "files": {}, "rules_sha256": None}
+        if lock.get("schema") != 1:
+            raise InstallError("Claude 锁文件格式版本不支持")
+        recorded = lock["files"]
+        drift = []
+        originals = {}
+        changes = {}
+        for relative in sorted(set(files) | set(recorded)):
+            path = home / relative
+            if path.parent.exists() and path.parent != path.parent.resolve():
+                raise InstallError(f"目标父目录含符号链接：{path.parent}")
+            current = originals[relative] = read(path)
+            expected = recorded.get(relative, {}).get("sha256")
+            if digest(current) != expected:
+                drift.append(f"{relative} SHA-256 {expected or '未登记'} → {digest(current) or '文件缺失'}")
+            desired = files.get(relative, {}).get("data")
+            if desired != current:
+                changes[relative] = desired
+        rules = originals[CLAUDE_RULES] = read(home / CLAUDE_RULES)
+        found = claude_rules_slice(rules)
+        if found is None:
+            if lock["rules_sha256"]:
+                drift.append(f"{CLAUDE_RULES} 受管段落缺失")
+            updated = (rules or b"").rstrip(b"\n") + (b"\n\n" if rules else b"")
+            updated += CLAUDE_MARKERS[0] + block + CLAUDE_MARKERS[1]
+        else:
+            start, stop, managed = found
+            if digest(managed) != lock["rules_sha256"]:
+                drift.append(f"{CLAUDE_RULES} 受管段落 SHA-256 {lock['rules_sha256'] or '未登记'} → {digest(managed)}")
+            updated = rules[:start] + CLAUDE_MARKERS[0] + block + CLAUDE_MARKERS[1] + rules[stop:]
+        if updated != rules:
+            changes[CLAUDE_RULES] = updated
+        if drift:
+            print("发现 Claude 目标偏离锁文件：\n" + "\n".join(drift), file=sys.stderr)
+            if not args.force:
+                return 2
+        if args.check:
+            for relative in sorted(changes):
+                print(f"待同步：{relative}" + ("（移除）" if changes[relative] is None else ""))
+            if not changes:
+                print(f"检查通过，{len(files)} 个技能文件和 {CLAUDE_RULES} 受管段落已同步")
+            return int(bool(changes))
+        new_lock = {
+            "schema": 1,
+            "files": {
+                relative: {"sha256": digest(info["data"]), "version": info["version"], "role": info["role"]}
+                for relative, info in sorted(files.items())
+            },
+            "rules_sha256": digest(block),
+        }
+        lock_bytes = (json.dumps(new_lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
+        if lock_bytes != old_lock:
+            changes[CLAUDE_LOCK] = lock_bytes
+            originals[CLAUDE_LOCK] = old_lock
+        if not changes:
+            print("Claude 目标已同步，无需写入")
+            return 0
+        claude_backup(home, originals)
+        for relative, data in changes.items():
+            path = home / relative
+            if read(path) != originals[relative]:
+                raise InstallError(f"安装期间目标已变化：{relative}")
+            if data is None:
+                path.unlink(missing_ok=True)
+                skills = home / ".claude/skills"
+                for parent in (path.parent, path.parent.parent):
+                    if parent != skills and parent.is_relative_to(skills):
+                        try:
+                            parent.rmdir()
+                        except OSError:
+                            pass
+                continue
+            path.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(stage(path, data), path)
+        print(f"已同步 {len(changes)} 个 Claude 目标文件，锁文件：{home / CLAUDE_LOCK}")
+        return 0
+
+
+def claude_backup(home, snapshots):
+    base = home / ".claude/agent-roles-backups"
+    base.mkdir(mode=0o700, exist_ok=True)
+    stamp = datetime.now().astimezone().strftime("%Y%m%dT%H%M%S%z")
+    root = Path(tempfile.mkdtemp(prefix=f"claude-{stamp}-", dir=base))
+    hashes = {}
+    for relative, data in snapshots.items():
+        hashes[relative] = digest(data)
+        if data is not None:
+            dst = root / relative
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+    (root / "SHA256.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
+    print(f"写入前备份：{root}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="只检查，不写入")
     parser.add_argument("--force", action="store_true", help="先备份，再覆盖受管内容")
+    parser.add_argument("--target", choices=("codex", "claude"), default="codex",
+                        help="codex 装到 ~/.agents 与 ~/.codex（冻结在旧大版本）；claude 装到 ~/.claude")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--role", help="只安装指定角色")
     selection.add_argument("--add-role", help="登记新角色及其全局规则和快捷入口")
@@ -610,6 +770,9 @@ def main():
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
     parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
     args = parser.parse_args()
+    if args.target == "claude" and (args.role or args.add_role or args.handoff or args.from_tag
+                                    or args.bootstrap or args.migrate_entrypoints):
+        parser.error("--target claude 每次同步全部角色，只能和 --check、--force、--home 搭配")
     if args.handoff and (args.bootstrap or args.force or args.from_tag or args.migrate_entrypoints):
         parser.error("--handoff 可以和 --check、--home 搭配")
     if args.check and args.force:
@@ -623,6 +786,8 @@ def main():
     if args.from_tag and (not args.role or not re.fullmatch(rf"{ROLE_ID}@{SEMVER}", args.from_tag)):
         parser.error("--from-tag 需要合法的「角色@版本」和 --role")
     try:
+        if args.target == "claude":
+            return install_claude(args)
         return install_handoff(args) if args.handoff else install(args)
     except InstallError as exc:
         print(f"安装停止：{exc}", file=sys.stderr)
