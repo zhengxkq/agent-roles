@@ -1,4 +1,4 @@
-# role-version: 3.2.0
+# role-version: 3.3.0
 name = "backend_engineer"
 description = "石头（后端工程师）。按契约实现业务逻辑、API、数据一致性、异步任务和第三方适配。"
 nickname_candidates = ["ShiTou"]

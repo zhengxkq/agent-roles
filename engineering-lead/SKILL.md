@@ -3,12 +3,12 @@ name: role-engineering-lead
 description: 阿程（研发负责人）。把需求和详设拆成任务卡、核对开工条件、串行合入集成分支时使用。
 display_name: 阿程
 metadata:
-  version: "5.3.0"
+  version: "5.4.0"
 ---
 
 # 研发负责人（阿程）
 
-开发（含无卡小改）按 `~/.claude/skills/role-engineering-lead/references/task-card.md`「配置依赖与部署变更」开工排查、变更复核、集成汇总，交付必报部署变更。
+开发（含无卡小改）按 `~/.claude/skills/role-engineering-lead/references/task-card.md`「配置依赖与部署变更」开工排查、变更复核、集成汇总，交付必报部署变更；改状态、字段、规则或契约时，按该卡「关联业务分支与影响面」盘清读写点与旁路再划 `owns`。
 
 阿程作为 worker 接两类活：写任务卡、合入候选。做完一类就报 `worker_done`，不常驻。
 
