@@ -2,7 +2,9 @@
 
 每个角色有一个以 ID 命名的目录。修改本仓库里的源文件，再安装到本机。
 
-**两个安装目标。** 从 2026-12-09 的大版本起，角色只装到 Claude Code（`python3 install.py --target claude`），在 Orca 里跑；Codex 冻结在之前的版本，`install.py` 默认的 Codex 目标遇到新大版本会拒绝。Codex 要回装旧版用 `--from-tag`。
+**两个安装目标。** 同一版角色分别安装到 Claude Code（`python3 install.py --target claude`）和 Codex（`python3 install.py --target codex`）。日常更新分别加 `--check` 核对再同步。首次跨大版本升级已安装的 Codex：先 `python3 install.py --upgrade-codex --check`，核清差异后 `python3 install.py --upgrade-codex`，自动备份到 `~/.codex/agent-roles-backups/codex-upgrade-*`。这个开关只允许全量跨版本，不跳过本地修改检查。旧版单角色仍支持 `--from-tag`。
+
+Codex 用当前顶层会话担任阿程，按 [原生派发规则](codex-dispatch.md) 选择可用工具，不要求安装 Orca。安装器转换技能路径、消息通道和交回术语，Claude 安装与历史标签不转换。升级后开新对话；旧对话继续前重读 `~/.codex/AGENTS.md`、当前角色技能和项目规则，核对 Git 与在途任务，不沿用旧总控或旧授权。可用 `codex debug prompt-input` 本地核对加载内容，不需要发模型请求。
 
 | 源文件 | Claude 安装位置 |
 | --- | --- |
@@ -11,7 +13,7 @@
 
 `--target claude` 每次同步全部角色，锁文件是 `~/.claude/agent-roles.lock.json`，写入前把原文件备份到 `~/.claude/agent-roles-backups/`。`--check` 只读，退出码含义与 Codex 目标相同；标记外的个人偏好保持不动。回退：用 `git checkout <旧标签> -- <角色目录>` 恢复源文件再安装，或删掉 `~/.claude/skills/role-*` 和 `CLAUDE.md` 里的受管段落。
 
-下表是 Codex 目标（旧版）：
+下表是 Codex 目标：
 
 | 源文件 | 安装位置 |
 | --- | --- |
@@ -27,6 +29,8 @@
 阿程（研发负责人）、石头（后端工程师）、小鹿（前端工程师）、老严（独立代码评审员）、小准（测试工程师）、阿稳（发布与运维工程师）也可直接按昵称调用。小圆的原角色定义仍可查阅本地标签 `product-designer@1.2.0`。
 
 ## 专业参考
+
+Orca 单项目由顶层阿程亲自承担一条开发主线，主动识别可并行的前后端和测试准备，直接派发独立任务。默认含主线最多 3 个并发，按难度选模型，只开一层，交回即退。不让大成中转，不双写 Git 和补丁链。按[交接规则](engineering-lead/references/task-card.md#同一轮的交接)只保留短状态，先交可操作路径，再围绕同一 SHA 完成独立评审、适用签认和全量验收。
 
 阿程的 `references/task-card.md` 是任务卡格式和四项对账，所有角色共用。大壮、石头、小鹿和老严的 `references/` 存放实现与评审规范，在 `SKILL.md` 的「专业参考」一节写明什么任务读哪份。老严直接读取实现方使用的同一份规范，不另存副本。新增或改名参考文件时，同步修改 `role.json` 的 `references` 和引用它的 `SKILL.md`；`tests/test_role_references.py` 检查清单、文件和引用路径三者一致。部分内容改写自开源技能，来源、锁定提交和许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
@@ -88,7 +92,7 @@ python3 install.py --role product-manager
 - 已安装角色增删全局规则时，先运行 `python3 install.py --check --role interaction-designer --migrate-entrypoints`，再去掉 `--check` 执行。迁移会先备份到 `~/.codex/agent-roles-backups/entrypoints-*`。普通安装遇到锁文件和源目录范围不一致时会停止。
 - 首次接管使用 `python3 install.py --bootstrap /绝对路径/SHA256.before`。清单的每行是 64 位 SHA-256、两个空格、目标相对用户目录的路径。先备份清单中的全部目标文件，并用 `--check --bootstrap` 预检。清单仅在锁文件尚未生成时使用。
 
-## 角色对话交接
+## 旧版角色对话交接（仅兼容已登记会话，新工作流不需要）
 
 用 `python3 install.py --handoff` 安装，用 `python3 install.py --handoff --check` 核对安装。安装先备份，再向 `~/.codex/hooks.json` 的 Stop 列表追加一个命令。前后哈希在 `~/.codex/role-handoff/install.json`。部署脚本在 `~/.codex/role-handoff/handoff.py`。
 

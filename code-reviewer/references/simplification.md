@@ -2,7 +2,7 @@
 
 改写自 addyosmani/agent-skills@57d90c8b288b6d87787e6451f24af6e095ef4488 的 `code-simplification`（MIT，Copyright (c) 2025 Addy Osmani）。许可全文见 agent-roles 仓库 `THIRD_PARTY_NOTICES.md`。
 
-石头和小鹿在交候选前用它自查；老严评审时用它判断某处复杂度是否必要。项目约定、任务书范围和角色的提交规则优先于本文。
+后端工程师和前端工程师在交候选前用它自查；独立代码评审员评审时用它判断某处复杂度是否必要。项目约定、任务书范围和角色的提交规则优先于本文。
 
 ## 五条原则
 

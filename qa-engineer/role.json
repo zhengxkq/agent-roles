@@ -7,5 +7,9 @@
   ],
   "version": "4.2.0",
   "display_name": "小准",
-  "global_rule": true
+  "global_rule": true,
+  "references": [
+    "ui-e2e.md",
+    "desktop-recovery.md"
+  ]
 }

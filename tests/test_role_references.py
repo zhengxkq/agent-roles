@@ -1,13 +1,18 @@
 import json
+import os
 from pathlib import Path
 import re
 import unittest
+
+import install
 
 
 REPO = Path(__file__).resolve().parents[1]
 LINK = re.compile(r"~/\.claude/skills/role-([a-z]+(?:-[a-z]+)+)/references/([a-zA-Z0-9_-]+\.md)")
 SCRIPT_LINK = re.compile(r"~/\.claude/skills/role-([a-z]+(?:-[a-z]+)+)/scripts/([a-zA-Z0-9_-]+\.py)")
-PROJECT_WORDS = tuple(w.strip() for w in __import__("os").environ.get("AGENT_ROLES_FORBIDDEN_WORDS", "").split(",") if w.strip())
+PROJECT_WORDS = tuple(
+    word.strip() for word in os.environ.get("AGENT_ROLES_FORBIDDEN_WORDS", "").split(",") if word.strip()
+)
 PINNED = re.compile(r"([a-z0-9-]+/[a-z0-9-]+)@([0-9a-f]{40})")
 
 
@@ -52,7 +57,26 @@ class RoleReferenceTest(unittest.TestCase):
             for repository, commit in PINNED.findall(document.read_text()):
                 self.assertIn(f"{repository}@{commit}", notices, document.relative_to(REPO))
 
-    def test_skills_stay_small_generic_and_claude_only(self):
+    def test_codex_uses_native_dispatch_and_resolvable_local_assets(self):
+        parts = install.load_parts(None, None)
+        paths = {part.path for part in parts}
+        for part in parts:
+            if not part.path.endswith(".md"):
+                continue
+            text = part.data.decode()
+            for other in ("~/.claude/", "worker_done", "`ask`", "worker-start", "orca skills get"):
+                self.assertNotIn(other, text, part.path)
+            for target in re.findall(r"~/(.agents/skills/role-[\w-]+/(?:references|scripts)/[\w.-]+)", text):
+                self.assertIn(target, paths, part.path)
+            if part.path.endswith("/SKILL.md"):
+                self.assertLessEqual(len(part.data), 4096, part.path)
+            if part.path.endswith("/task-card.md"):
+                self.assertIn("spawn_agent", text)
+                self.assertIn("独立复验", text)
+        self.assertEqual(install.load_parts("engineering-lead", None),
+                         [part for part in parts if part.role == "engineering-lead"])
+
+    def test_source_skills_stay_small_generic_and_claude_compatible(self):
         for role, meta in roles().items():
             skill = (REPO / role / "SKILL.md").read_bytes()
             self.assertLessEqual(len(skill), 4096, role)

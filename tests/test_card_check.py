@@ -11,7 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "engineering-lead" / "scripts" / 
 
 
 def card_text(run):
-    return "> 执行人：石头\n\n# demo\n\n```role-run\n" + json.dumps(run, ensure_ascii=False) + "\n```\n"
+    return "> 执行人：后端工程师\n\n# demo\n\n```role-run\n" + json.dumps(run, ensure_ascii=False) + "\n```\n"
 
 
 class CardCheckTest(unittest.TestCase):

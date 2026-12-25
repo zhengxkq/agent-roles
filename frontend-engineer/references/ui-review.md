@@ -2,7 +2,7 @@
 
 改写自 vercel-labs/agent-skills@5a37a6329fbad3666c3207392a6a7c0110e92efb 的 `web-design-guidelines`，其规则快照来自 vercel-labs/web-interface-guidelines@434b7f91364665f2f733b310ec54809bf8f37937（MIT，Vercel）。许可全文见 agent-roles 仓库 `THIRD_PARTY_NOTICES.md`。原文面向英文界面的排版规则（标题首字母大写、弯引号等）已换成中文界面的对应要求。
 
-小鹿交候选前自查界面改动，老严评审界面改动时对照。项目设计规范和交互规格优先于本文。
+前端工程师交候选前自查界面改动，独立代码评审员评审界面改动时对照。项目设计规范和交互规格优先于本文。
 
 ## 可访问性
 

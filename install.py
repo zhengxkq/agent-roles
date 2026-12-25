@@ -2,7 +2,7 @@
 """将版本库中的角色安装到本机。支持 Python 3.9。"""
 import argparse
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 import fcntl
 from hashlib import sha256
@@ -128,12 +128,49 @@ def load_role(role, tag):
     return parts
 
 
+def native_child_boundary():
+    intro = source("AGENTS.fragment.md", None).decode()
+    rules = [line for line in intro.splitlines() if line.startswith("Codex 原生子智能体")]
+    if len(rules) != 1:
+        raise InstallError("需要唯一的 Codex 原生子智能体规则")
+    return rules[0]
+
+
+def codex_part(part):
+    """Render current Codex instructions; tags and the Claude target stay byte-exact."""
+    if part.path.startswith(".codex/agents/") and part.path.endswith(".toml"):
+        opening = b'developer_instructions = """\n'
+        if opening in part.data:
+            rule = json.dumps(native_child_boundary(), ensure_ascii=False)[1:-1].encode()
+            return replace(part, data=part.data.replace(opening, opening + rule + b"\n", 1))
+    if part.key != "file" or not part.path.endswith(".md"):
+        return part
+    text = part.data.decode().replace("~/.claude/skills/", "~/.agents/skills/")
+    if part.path.endswith("/role-engineering-lead/references/task-card.md"):
+        start = text.index("## 消息投递\n")
+        end = text.index("## 同一轮的交接\n", start)
+        dispatch = (REPO / "codex-dispatch.md").read_text().rstrip()
+        dispatch = dispatch.replace("{{native_child_boundary}}", native_child_boundary())
+        text = text[:start] + dispatch + "\n\n" + text[end:]
+        text = re.sub(r"(?m)^- `card_check.py usage .*?\n", "", text)
+    text = text.replace("先读 `orca skills get orchestration`", "先读任务卡「消息投递」，用当前可用的原生子智能体工具")
+    text = text.replace("在 Orca 里按阶段使用", "按阶段使用")
+    text = text.replace("`worker_done`", "「最终回复」").replace("worker_done", "「最终回复」")
+    text = text.replace("`ask`", "「阻塞反馈」")
+    if part.path.endswith("/role-chief-executive/SKILL.md"):
+        text = re.sub(r"否则在获准的工作区用 Orca .*?的 worker。", "否则提供给顶层阿程的短交接，不额外派一层管理者。", text)
+    if any(token in text for token in ("`orca ", "`worker-start`", "`agent launch`", "~/.claude/")):
+        raise InstallError(f"Codex 文档仍引用其他客户端：{part.path}")
+    return replace(part, data=text.encode())
+
+
 def load_parts(role, tag):
     if role:
-        return load_role(role, tag)
+        parts = load_role(role, tag)
+        return parts if tag else [codex_part(part) for part in parts]
     parts = [Part(RULES, "intro", source("AGENTS.fragment.md", None))]
     for path in sorted(REPO.glob("*/role.json")):
-        parts.extend(load_role(path.parent.name, None))
+        parts.extend(codex_part(part) for part in load_role(path.parent.name, None))
     return parts
 
 
@@ -148,8 +185,8 @@ def refuse_codex_major(parts, lock_files):
         record = lock_files.get(part.path, {}).get("parts", {}).get("file")
         if record and major(part.version) > major(record["version"]):
             raise InstallError(
-                f"Codex 冻结在旧大版本：{part.role} 源版本 {part.version}，已装 {record['version']}。"
-                f"新大版本只装 Claude（--target claude）；Codex 回装旧版用 --from-tag {part.role}@<旧版本>"
+                f"Codex 跨大版本：{part.role} 源版本 {part.version}，已装 {record['version']}。"
+                "请先用 --upgrade-codex --check 核对全量变更，确认后去掉 --check。"
             )
 
 
@@ -498,7 +535,7 @@ def install(args):
             if lock["schema"] != 1:
                 raise InstallError("锁文件格式版本不支持")
             files = lock["files"]
-        if not args.from_tag and not args.bootstrap:
+        if not args.from_tag and not args.bootstrap and not args.upgrade_codex:
             refuse_codex_major(parts, files)
         if args.add_role:
             originals, changes = plan_new_role(home, parts, files)
@@ -525,7 +562,9 @@ def install(args):
         originals[LOCK] = old_lock
         if lock_bytes != old_lock:
             changes[LOCK] = lock_bytes
-        if changes and (args.force or any(data is None for data in changes.values())):
+        if changes and args.upgrade_codex:
+            backup(home, originals, prefix="codex-upgrade")
+        elif changes and (args.force or any(data is None for data in changes.values())):
             backup(home, originals, prefix="force" if args.force else "role-scripts")
         adds_entrypoints = args.add_role and any(path in (RULES, CONFIG) for path in changes)
         if changes and (args.migrate_entrypoints or adds_entrypoints):
@@ -760,7 +799,8 @@ def main():
     parser.add_argument("--check", action="store_true", help="只检查，不写入")
     parser.add_argument("--force", action="store_true", help="先备份，再覆盖受管内容")
     parser.add_argument("--target", choices=("codex", "claude"), default="codex",
-                        help="codex 装到 ~/.agents 与 ~/.codex（冻结在旧大版本）；claude 装到 ~/.claude")
+                        help="codex 装到 ~/.agents 与 ~/.codex；claude 装到 ~/.claude")
+    parser.add_argument("--upgrade-codex", action="store_true", help="显式允许全量升级 Codex 大版本，写入前备份")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--role", help="只安装指定角色")
     selection.add_argument("--add-role", help="登记新角色及其全局规则和快捷入口")
@@ -770,6 +810,9 @@ def main():
     parser.add_argument("--bootstrap", type=Path, metavar="SHA256.before", help="用迁移清单初始化")
     parser.add_argument("--home", type=Path, default=Path.home(), help="目标用户目录，默认当前用户")
     args = parser.parse_args()
+    if args.upgrade_codex and (args.target != "codex" or args.role or args.add_role or args.handoff
+                               or args.from_tag or args.bootstrap or args.migrate_entrypoints):
+        parser.error("--upgrade-codex 仅用于已安装的 Codex 全量升级")
     if args.target == "claude" and (args.role or args.add_role or args.handoff or args.from_tag
                                     or args.bootstrap or args.migrate_entrypoints):
         parser.error("--target claude 每次同步全部角色，只能和 --check、--force、--home 搭配")

@@ -140,16 +140,31 @@ class InstallationTest(unittest.TestCase):
             output = self.install("--check", "--role", "product-manager", expected=2)
             self.assertIn("references", output)
 
-    def test_codex_refuses_new_major_version(self):
+    def test_codex_major_upgrade_requires_opt_in_and_backs_up(self):
         self.install("--bootstrap", str(self.manifest))
         for name in ("role.json", "SKILL.md", "agent.toml"):
             path = self.repo / "product-manager" / name
             path.write_bytes(path.read_bytes().replace(b"1.0.0", b"2.0.0"))
         before = (self.home / self.skill).read_bytes()
         output = self.install("--role", "product-manager", expected=2)
-        self.assertIn("Codex 冻结", output)
+        self.assertIn("--upgrade-codex", output)
         self.install("--check", expected=2)
+        self.install("--upgrade-codex", "--role", "product-manager", expected=2)
+        self.install("--upgrade-codex", "--check", expected=1)
         self.assertEqual((self.home / self.skill).read_bytes(), before)
+        self.install("--upgrade-codex")
+        self.install("--check")
+        self.assertEqual((self.home / self.skill).read_bytes(), before.replace(b"1.0.0", b"2.0.0"))
+        backup, = (self.home / ".codex/agent-roles-backups").glob("codex-upgrade-*")
+        self.assertEqual((backup / self.skill).read_bytes(), before)
+        self.assertTrue((backup / ".codex/agent-roles.lock.json").exists())
+
+    def test_codex_major_opt_in_does_not_override_managed_edits(self):
+        self.install("--bootstrap", str(self.manifest))
+        local = (self.home / self.skill).read_bytes() + b"local edit\n"
+        (self.home / self.skill).write_bytes(local)
+        self.install("--upgrade-codex", expected=2)
+        self.assertEqual((self.home / self.skill).read_bytes(), local)
 
     def test_stops_on_managed_drift_and_backs_up_before_force(self):
         self.install("--bootstrap", str(self.manifest))
