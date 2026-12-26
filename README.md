@@ -121,3 +121,5 @@ python3 install.py --check --role product-manager --from-tag product-manager@1.0
 跨越入口变更的版本时，需要加 `--migrate-entrypoints`。例如回到小桥还没有全局入口的版本，运行 `python3 install.py --role interaction-designer --from-tag interaction-designer@1.0.0 --migrate-entrypoints`。
 
 日后全量安装会再次使用当前分支的源文件。需要长期保持旧版时，在工作分支把该角色目录和发布记录改成你希望下一次安装使用的版本，再提交。
+
+[架构决策 · 用户工具与项目规则的边界](docs/adrs/001-role-boundary.md)
