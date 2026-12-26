@@ -1,0 +1,15 @@
+{
+  "kind": "role.result",
+  "v": 1,
+  "role": "database-engineer",
+  "work_id": "review-db-1",
+  "observation_id": "db-1",
+  "fingerprint": "3333333333333333333333333333333333333333333333333333333333333333",
+  "review": "database",
+  "status": "passed",
+  "open_fixes": [],
+  "evidence": {
+    "ref": "proof/db-1",
+    "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+  }
+}
