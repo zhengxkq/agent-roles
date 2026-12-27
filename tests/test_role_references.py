@@ -98,5 +98,22 @@ class RoleReferenceTest(unittest.TestCase):
         self.assertGreater(links, 0)
 
 
+class DiagnosticsReferenceTest(unittest.TestCase):
+    def test_shared_in_both_clients(self):
+        codex = {part.path: part.data for part in install.load_parts(None, None)}
+        claude = {key: value["data"] for key, value in install.claude_targets()[0].items()}
+        for root, files in ((".agents", codex), (".claude", claude)):
+            card = f"{root}/skills/role-engineering-lead/references/task-card.md"
+            text = files[card].decode().split("## 业务日志与线上排障\n")[1].split("\n## ")[0]
+            for term in ("生产默认级别", "脱敏", "互换", "采集不完整", "未到达目标分支"):
+                self.assertIn(term, text)
+            for role in ("engineering-lead", "backend-engineer", "frontend-engineer",
+                         "code-reviewer", "qa-engineer", "security-engineer",
+                         "software-architect", "release-engineer"):
+                skill = files[f"{root}/skills/role-{role}/SKILL.md"].decode()
+                self.assertIn(f"`~/{card}`", skill, role)
+                self.assertIn("「业务日志与线上排障」", skill, role)
+
+
 if __name__ == "__main__":
     unittest.main()
