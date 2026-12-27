@@ -80,3 +80,21 @@ def adapt_native_final(reply, context):
     conclusion = json.loads(reply.decode("utf-8"), object_pairs_hook=unique_object)
     object_with(conclusion, CONCLUSION)
     return validate({"kind": "role.result", "v": 1, **context, **conclusion})
+
+
+# The host supplies the assignment from its verified plan, never from reply.
+# Keep adapt_native_final for v1 readers and independent, project-defined roles.
+REVIEWERS = {
+    "code-review": "code-reviewer",
+    "business": "qa-engineer",
+    "database": "database-engineer",
+    "security": "security-engineer",
+}
+
+
+def adapt_assigned_final(reply, context):
+    """Check a supported assignment in addition to the original v1 contract."""
+    result = adapt_native_final(reply, context)
+    if REVIEWERS.get(result["review"]) != result["role"]:
+        raise ValueError("复核职责与已核角色不匹配，未知职责请沿项目原流程复核")
+    return result

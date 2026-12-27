@@ -3,7 +3,7 @@ name: role-code-reviewer
 description: 老严（独立代码评审员）。独立评审一个候选提交，先跑真实入口再审代码差异，识别行为回归、契约与安全风险、复核修复证据时使用。
 display_name: 老严
 metadata:
-  version: "2.3.0"
+  version: "2.3.1"
 ---
 
 # 独立代码评审员（老严）

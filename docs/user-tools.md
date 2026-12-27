@@ -34,3 +34,7 @@
 `adapt_native_final(reply, context)` 接收单个 UTF-8 JSON 字节对象，例如 `{"status":"passed","open_fixes":[]}`。直接创建者提供已核的 `role`、`work_id`、`observation_id`、`fingerprint`、`review` 和 `evidence`。适配器返回 `role.result` v1 数据，`validate(result)` 可独立验证其结构。上下文和原生结论严格拒绝额外字段或重复键。证据引用是受信范围内的逻辑名，格式为以斜杠分开的字母、数字、点、下划线或连字符段，每段以字母或数字开头。直接创建者保留原文和宿主证据，由有权的消费方完成登记、去重与时效判定。
 
 [完整的合成正例](../tests/fixtures/role-result/passed.json)用于格式测试。[负例](../tests/fixtures/role-result/rejected-native.json)试图从角色回复指定候选指纹，会被拒绝。
+
+### 按已确定的复核职责接收
+
+组合宿主核过项目、任务版本、直接创建关系、实施者与独立复核身份及原件后，使用 `adapt_assigned_final(reply, context)`。沿用 v1 回执，代码评审、业务验收、数据库和安全复核分别只接收对应角色。不能由回复自身指定职责。未知职责转原项目人工复核。原 `adapt_native_final` 的格式用途不变。两者均无入账或交付权限。方法参考[评审选例](../code-reviewer/references/review-quality.md)。

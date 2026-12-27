@@ -196,3 +196,24 @@ class RoleResultTests(unittest.TestCase):
             api["validate"]({**valid, "v": True})
         with self.assertRaises(ValueError):
             api["validate"]({**valid, "evidence": {**valid["evidence"], "ref": "proof/../db-1"}})
+
+
+class AssignmentTests(unittest.TestCase):
+    def test_installed_review_is_bound_to_the_requested_duty(self):
+        with tempfile.TemporaryDirectory() as home:
+            subprocess.run([sys.executable, "-I", "-B", "-S", str(SOURCE / "user_tools.py"),
+                            "install", "--client", "codex"], check=True, env={"HOME": home},
+                           stdout=subprocess.PIPE)
+            api = runpy.run_path(str(Path(home) / SUPPORT / "role_result.py"))
+            valid = json.loads((SOURCE / "tests/fixtures/role-result/passed.json").read_text())
+            ctx = {k: valid[k] for k in api["CONTEXT"]}
+            reply = b'{"status":"passed","open_fixes":[]}'
+            for review, role in (("code-review", "code-reviewer"), ("business", "qa-engineer"),
+                                 ("database", "database-engineer"), ("security", "security-engineer")):
+                with self.subTest(duty=review):
+                    exact = dict(ctx, role=role, review=review)
+                    self.assertEqual(api["adapt_assigned_final"](reply, exact)["status"], "passed")
+                    for wrong in (dict(exact, role="backend-engineer"), dict(exact, review="other"),
+                                  dict(exact, role="qa-engineer" if review != "business" else "code-reviewer")):
+                        with self.assertRaises(ValueError):
+                            api["adapt_assigned_final"](reply, wrong)
