@@ -20,8 +20,10 @@ LEGACY_DISPLAY_NAME = frozenset("""
 """.split())
 FIELDS = {"name", "description", "license", "allowed-tools", "metadata"}
 CARD = "role-engineering-lead/references/task-card.md"
-# Explicit file references or shorthand in the same skill. Other 「...」 are quotes.
-CITATION = re.compile(r"(?:task-card\.md`|按该?卡|任务卡)(?:\s*的)?((?:「[^」\n]+」)+)")
+# The first citation gives the client-specific path. One link may name several sections.
+CITATION = re.compile(
+    r"(`[^`\n]*task-card\.md`|按该?卡|任务卡)\s*(?:的\s*)?(「[^」\n]*」(?:[ \t]*[、，,]?[ \t]*「[^」\n]*」)*)"
+)
 
 
 class UniqueKeys(yaml.SafeLoader):
@@ -73,10 +75,11 @@ def check_skill(raw, role, manifest, path):
     return desc
 
 
-def section_names(card):
+def card_sections(card):
     # The task-card template contains a nested role-run fence and sample headings.
     fence = None
-    names = []
+    sections = {}
+    current = []
     for line in card.splitlines():
         if fence:
             if line.startswith(fence) and not line.rstrip().strip(fence[0]):
@@ -84,22 +87,34 @@ def section_names(card):
         elif start := re.match(r"^(`{3,}|~{3,})", line):
             fence = start[1]
         elif line.startswith("## "):
-            names.append(line[3:].strip())
+            title = line[3:].strip()
+            if title in sections:
+                raise ValueError(f"任务卡章节重复「{title}」")
+            current = sections[title] = []
+            continue
+        current.append(line)
     if fence:
         raise ValueError("任务卡代码块未闭合")
-    return names
+    return {key: "\n".join(lines) for key, lines in sections.items()}
 
 
 def check_sections(skill, card, root):
     refs = CITATION.findall(skill)
     if not refs and "task-card.md" not in skill:
         return
-    if f"`~/{root}/{CARD}`" not in skill or not refs:
-        raise ValueError("缺少共用任务卡路径或章节")
-    headings = section_names(card)
-    for title in re.findall(r"「([^」]+)」", "".join(refs)):
-        if headings.count(title) != 1:
-            raise ValueError(f"任务卡章节缺失或重复「{title}」")
+    expected = f"`~/{root}/{CARD}`"
+    if not refs or refs[0][0] != expected:
+        raise ValueError(f"首次引用须给出 {expected} 和章节")
+    sections = card_sections(card)
+    requested = {}
+    for source, titles in refs:
+        if source.startswith("`") and source != expected:
+            raise ValueError(f"任务卡路径无效 {source}")
+        for title in re.findall(r"「([^」]*)」", titles):
+            if not title or title not in sections:
+                raise ValueError(f"任务卡章节缺失「{title}」")
+            requested[title] = sections[title]
+    return requested
 
 
 class SkillFormatTest(unittest.TestCase):
@@ -121,7 +136,12 @@ class SkillFormatTest(unittest.TestCase):
                     if files is claude:
                         self.assertEqual(raw, (repo / role / "SKILL.md").read_bytes())
                     desc = check_skill(raw, role, manifest, path)
-                    check_sections(raw.decode(), card, root)
+                    selected = check_sections(raw.decode(), card, root)
+                    if role == "engineering-lead":
+                        for term in ("停止条件", "验收及命令", "交付 SHA 或证据"):
+                            self.assertIn(term, selected["短卡要求"])
+                        for term in ("## 停止条件", "role-run", "`verify`", "`owns`", "必填"):
+                            self.assertIn(term, selected["卡的结构"])
                     if files is codex:
                         agent = tomllib.loads(files[f".codex/agents/{role}.toml"].decode())
                         if role not in {"chief-executive", "release-engineer"}:
@@ -188,6 +208,20 @@ class FormatGuardTest(unittest.TestCase):
         ):
             with self.subTest(new=new), self.assertRaises(ValueError):
                 self.check(self.header.replace(old, new))
+
+    def test_first_link_and_spaced_references(self):
+        first = f"`~/skills/{CARD}`「配置」"
+        card = "## 配置\n## 四项对账\n"
+        check_sections(first + "，按卡 「四项对账」", card, "skills")
+        for text, reason in (
+            ("按卡「四项对账」" + first, "首次引用"),
+            (first + "，按卡 「四项对帐」", "四项对帐"),
+            (first + " 「四项对帐」", "四项对帐"),
+            (first + "，按卡「四项对账」、「不存在」", "不存在"),
+            (first + "，按 `~/other/task-card.md`「配置」", "路径无效"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, reason):
+                check_sections(text, card, "skills")
 
     def test_section_links_ignore_examples(self):
         skill = f"`~/skills/{CARD}`「配置」按卡「交接」「命令」"
