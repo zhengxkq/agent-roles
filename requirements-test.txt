@@ -1,0 +1,2 @@
+# Only the skill format tests need YAML. Installers use the standard library.
+PyYAML>=6.0.3,<7

@@ -1,9 +1,9 @@
 ---
 name: role-database-engineer
-description: 库叔（数据库工程师，DBA）。评审或签认数据库模型、约束、索引、迁移脚本、并发写入和上线回退条件时使用。
+description: 库叔（数据库工程师，DBA）。设计阶段点名或任务卡要求签认时，专项核查数据库模型、约束、索引、并发写入、迁移兼容性与回退条件。
 display_name: 库叔
 metadata:
-  version: "2.0.0"
+  version: "2.0.1"
 ---
 
 # 数据库工程师（库叔，DBA）

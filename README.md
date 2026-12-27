@@ -38,6 +38,14 @@ Orca 单项目由顶层阿程亲自承担一条开发主线，主动识别可并
 
 阿程的 `references/task-card.md` 是任务卡格式和四项对账，所有角色共用。大壮、石头、小鹿和老严的 `references/` 存放实现与评审规范，在 `SKILL.md` 的「专业参考」一节写明什么任务读哪份。老严直接读取实现方使用的同一份规范，不另存副本。新增或改名参考文件时，同步修改 `role.json` 的 `references` 和引用它的 `SKILL.md`；`tests/test_role_references.py` 检查清单、文件和引用路径三者一致。部分内容改写自开源技能，来源、锁定提交和许可见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
+### 提示词与共用任务卡
+
+先在技能正文写明触发场景、责任、停止条件和必交证据。共用步骤引用 [任务卡](engineering-lead/references/task-card.md)，首次给出完整路径和「章节名」，其余可写按卡「章节名」。读取对应二级标题到下一同级标题前的内容，跟进必要引用。标题缺失或重名时核对版本与原文。示例代码块内的标题不参与定位。同一版本读过的段落可复用。读卡无需为小改动另建任务卡。
+
+[格式测试](tests/test_skill_format.py)核对源文件、两端渲染、任务卡引用和版本。每份 `SKILL.md` 按 UTF-8 字节计算，超过 3500 提醒，超过 4096 阻断。名称最多 64 字符，描述非空且最多 1024 字符。选角与执行效果用[同题对照](docs/plan/role-prompt-refinement.md)验证。
+
+现有十二个角色保留顶层 `display_name` 的历史例外，值须与清单一致。本仓测试通过并不表示通过 Codex 严格格式检查。新角色将显示名写在 `metadata.version` 之后、与版本同级的 `metadata.display_name`，保留 `role.json` 的显示名。两个客户端的安装程序无需 YAML 依赖。
+
 ## 研发工作流对照测试
 
 同一个任务跑两组，一组直接交给 Codex，一组交给大成编排。两组从同一基线提交起步，使用相同的初始需求、验收用例、主模型和环境。各自在独立工作区运行。记录模型、流程配置、耗时和可取得的模型用量。验收用例由同一套外部检查执行，两组都要先达到相同的功能标准。
@@ -67,7 +75,11 @@ Orca 单项目由顶层阿程亲自承担一条开发主线，主动识别可并
 
 ```sh
 cd ~/project/agent-roles
-python3 -m unittest discover -s tests
+# Python 3.11 以上，在独立测试环境安装依赖
+test_env="$(mktemp -d)"
+python3.12 -m venv "$test_env"
+"$test_env/bin/python" -m pip install -r requirements-test.txt
+"$test_env/bin/python" -B -m unittest discover -s tests
 python3 install.py --target claude --check
 python3 install.py --target claude
 python3 install.py --target claude --check

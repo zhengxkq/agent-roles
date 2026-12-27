@@ -42,7 +42,7 @@
 
 ## 卡的结构
 
-```markdown
+````markdown
 > 执行人：后端工程师
 
 # <包名>：<一句话目标，写用户能看到的结果>
@@ -76,7 +76,7 @@
   "acceptance": ["AC-12"]
 }
 ```
-```
+````
 
 `role-run` 块的字段：`package`、`role`、`base`、`owns`、`verify`、`entry`、`params`、`docs` 必填；本包确实不涉及入口或参数时写空列表 `[]`，表示「核过，不涉及」。`rulings`、`signoff`、`acceptance` 可选。
 

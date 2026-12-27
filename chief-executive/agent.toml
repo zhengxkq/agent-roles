@@ -1,4 +1,4 @@
-# role-version: 5.0.1
+# role-version: 5.1.0
 name = "chief_executive"
 description = "大成（CEO）。仅处理指定总控、跨项目优先级、资源冲突、重大分歧和组合验收。"
 nickname_candidates = ["DaCheng"]
